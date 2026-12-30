@@ -571,7 +571,8 @@ export function createSimlock(bins: SimlockBins) {
             `no warm device after ${Math.round(options.timeoutMs / 60_000)} minutes${target?.short ? ` (${target.short})` : ""}`,
           );
         }
-        await Bun.sleep(5000);
+        // The wait after the self-test usually ends within a second or two; a boot takes minutes.
+        await Bun.sleep(Date.now() - started < 10_000 ? 1000 : 5000);
       }
     },
 

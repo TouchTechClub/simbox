@@ -717,8 +717,9 @@ async function main(): Promise<void> {
   // resolves its toolchain once, so iOS's Xcode switch has to land first. A
   // requested device the runner cannot provide fails the run rather than
   // silently serving another one.
+  let hostQuiet: Promise<void> | undefined;
   if (state.platform === "ios") {
-    await quietHost();
+    hostQuiet = quietHost(); // usually instant, but has taken 19s; it only warns on failure
     adapter = createIOSAdapter();
   } else {
     await configureAndroidEnvironment();
@@ -756,6 +757,7 @@ async function main(): Promise<void> {
     maxDevices: state.maxDevices ?? MAX_DEVICES_PER_RUN,
     osVersion: choice.os.version,
   });
+  await hostQuiet; // no Spotlight indexing while the simulator boots
   await simlock.start();
   info("Simlock daemon started on 127.0.0.1:4701");
 

@@ -173,6 +173,20 @@ async function installedApis(sdkRoot: string, arch: string): Promise<string[]> {
     );
 }
 
+/** The emulator links libpulse even with audio off; ubuntu-24.04 images lack it. */
+async function ensureLibpulse(): Promise<void> {
+  const libraries = await run(["ldconfig", "-p"], { timeoutMs: 10_000 });
+  if (libraries.stdout.includes("libpulse.so.0")) return;
+  const apt = ["sudo", "-n", "apt-get"];
+  await run([...apt, "update", "-qq"], { timeoutMs: 120_000 });
+  const install = await run([...apt, "install", "-y", "-qq", "libpulse0"], { timeoutMs: 120_000 });
+  if (install.code !== 0)
+    throw new Error(
+      `Install libpulse0 on the runner (the Android emulator needs it): ${install.stderr.trim().slice(-300)}`,
+    );
+  info("installed libpulse0");
+}
+
 export function createAndroidAdapter(options: { arch?: string } = {}): PlatformAdapter {
   const arch = options.arch ?? process.arch;
   let found: Promise<AndroidTools> | null = null;
@@ -252,19 +266,14 @@ export function createAndroidAdapter(options: { arch?: string } = {}): PlatformA
         const t = await tools();
         info(`Android SDK at ${t.sdkRoot}`);
         info(`Android AVD directory: ${Bun.env.ANDROID_AVD_HOME}`);
-        // Accept licenses — pipe plenty of "y"s so every prompt is answered.
-        const lic = await run([t.sdkmanager, "--licenses"], {
-          input: "y\n".repeat(64),
-          timeoutMs: 120_000,
-        });
-        if (lic.code !== 0) warn(`sdkmanager --licenses exited ${lic.code} (continuing)`);
         const { platform, systemImage } = androidPackages(choice.os.version, arch);
         const pkgs = ["platform-tools", "emulator", platform, systemImage];
         info(`sdkmanager ${pkgs.join(" ")}`);
-        const inst = await run([t.sdkmanager, ...pkgs], {
-          input: "y\n".repeat(16),
-          timeoutMs: 600_000,
-        });
+        const [inst] = await Promise.all([
+          // The "y"s accept each package's license.
+          run([t.sdkmanager, ...pkgs], { input: "y\n".repeat(64), timeoutMs: 600_000 }),
+          ensureLibpulse(),
+        ]);
         for (const l of inst.stdout.split("\n")) if (l.trim()) relay("sdkmanager", l);
         if (inst.code !== 0)
           throw new Error(

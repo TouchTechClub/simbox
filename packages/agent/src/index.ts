@@ -21,6 +21,7 @@ import {
 } from "@simbox/shared";
 import type {
   BootedDevice,
+  DeviceCatalog,
   DevicePlatform,
   DeviceProfile,
   RunConfigResponse,
@@ -391,9 +392,9 @@ async function heartbeat(): Promise<boolean> {
 }
 
 /** Tell the API what this runner offers and what it keeps warm. Never fatal. */
-async function reportInventory(choice: DeviceChoice | null): Promise<void> {
+async function reportInventory(listing: Promise<DeviceCatalog>): Promise<void> {
   try {
-    const catalog = choice?.catalog ?? (await adapter!.catalog());
+    const catalog = await listing;
     if (state.shuttingDown) return;
     await api().inventory({
       ...ids(),
@@ -761,6 +762,10 @@ async function main(): Promise<void> {
   await simlock.start();
   info("Simlock daemon started on 127.0.0.1:4701");
 
+  // Android takes 3-7s to list its devices; reportInventory handles a failure.
+  const catalog = choice.catalog ? Promise.resolve(choice.catalog) : adapter.catalog();
+  catalog.catch(() => {});
+
   // A failure here is not final: step 9 asks again.
   const earlyTunnel = prepareTunnel().catch((err) => {
     warn(`tunnel not prepared early: ${message(err).slice(0, 200)}`);
@@ -778,7 +783,7 @@ async function main(): Promise<void> {
   }
   state.devicesReady = true;
   state.booted = bootedFromChoice(choice);
-  void reportInventory(choice);
+  const inventory = reportInventory(catalog);
 
   // 7. The agent token the run's owner gets: mask it before anything else sees it.
   state.daemonToken = await simlock.createAgentToken(
@@ -825,6 +830,8 @@ async function main(): Promise<void> {
   info("tunnel up");
 
   // 10. Register, then report readiness right away rather than a minute later.
+  // The inventory names the booted device, which clients read as soon as the run is live.
+  await Promise.race([inventory, Bun.sleep(3000)]);
   await register().catch(async (err) => {
     await shutdown(`registration failed: ${String(err).slice(0, 200)}`, 1);
     throw err; // unreachable, keeps types happy

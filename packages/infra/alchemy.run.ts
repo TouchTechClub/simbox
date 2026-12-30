@@ -80,8 +80,6 @@ export const api = Cloudflare.Worker("simbox-api", {
   },
 });
 
-export type ApiEnv = Cloudflare.InferEnv<typeof api>;
-
 export default Alchemy.Stack(
   "simbox",
   {

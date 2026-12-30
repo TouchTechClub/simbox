@@ -2,7 +2,7 @@ import type { Database } from "@simbox/db";
 import { schema } from "@simbox/db";
 import { and, desc, eq } from "drizzle-orm";
 
-const { account, repos, runs, installations } = schema;
+const { account, repos, runs } = schema;
 
 /**
  * The authenticated caller, normalized off the better-auth session `user`.
@@ -25,7 +25,6 @@ export interface GithubUser extends AuthUser {
 }
 
 /** Row shapes are inferred from the drizzle schema (app tables are snake_case). */
-export type InstallationRow = typeof installations.$inferSelect;
 export type RepoRow = typeof repos.$inferSelect;
 export type RunRow = typeof runs.$inferSelect;
 

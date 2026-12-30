@@ -4,12 +4,7 @@ import app from "../apps/api/src/index";
 import { sha256Hex } from "../apps/api/src/util";
 import { testD1 } from "./helpers/d1";
 import { fakeGithub } from "./helpers/fake-github";
-import {
-  defaultWorkflowSpec,
-  insertStep,
-  renderWorkflow,
-  WORKFLOW_YAML,
-} from "../packages/shared/src/workflow";
+import { defaultWorkflowSpec, insertStep, renderWorkflow } from "../packages/shared/src/workflow";
 import type { Env } from "../apps/api/src/env";
 
 const LEGACY_WORKFLOW = `name: simbox
@@ -55,7 +50,7 @@ async function setup() {
     passThroughOnException() {},
   } as unknown as ExecutionContext;
   const github = fakeGithub({ fullName: "owner/test", repoId: 1 });
-  github.state.files.set("main", WORKFLOW_YAML);
+  github.state.files.set("main", renderWorkflow(defaultWorkflowSpec()));
   const original = globalThis.fetch;
   globalThis.fetch = github.fetch as typeof fetch;
 
@@ -203,6 +198,31 @@ test("runner and device settings layer by scope and stay per user", async () => 
     expect(
       (await t.user("/v1/devices/repo", { ios: null })).body.devices.repository.ios,
     ).toBeNull();
+  } finally {
+    await t.close();
+  }
+});
+
+test("a registered run is ready before its first heartbeat, then follows the heartbeats", async () => {
+  const t = await setup();
+  try {
+    await t.connectA();
+    const { runId } = (await t.user("/v1/runs/ensure", { platform: "android" })).body;
+    const run = { runId, ghRunId: t.github.state.runs[0]!.id };
+    const ready = async () =>
+      (await t.user("/v1/runs/current?platform=android")).body.run.devicesReady;
+    expect(await ready()).toBe(false);
+    const registered = await t.runner("/v1/runs/register", {
+      ...run,
+      tunnelUrl: "https://android.example.invalid",
+      daemonToken: "daemon-android",
+      versions: { agent: "x", simlock: "x", agentDevice: "x", cloudflared: "x" },
+    });
+    expect(registered.status).toBe(200);
+    expect(await ready()).toBe(true);
+    const beat = { ...run, activeDevices: 0, androidReady: false, devicesReady: false };
+    expect((await t.runner("/v1/runs/heartbeat", beat)).status).toBe(200);
+    expect(await ready()).toBe(false);
   } finally {
     await t.close();
   }
@@ -414,7 +434,7 @@ test("legacy workflows run one platform at a time and repair upgrades them", asy
     const before = t.runRow(ios.body.runId);
     const repaired = await t.user("/v1/repo/repair", {});
     expect(repaired.body.repo).toMatchObject({ state: "ok", workflowVersion: 2 });
-    expect(t.github.state.files.get("main")).toBe(WORKFLOW_YAML);
+    expect(t.github.state.files.get("main")).toBe(renderWorkflow(defaultWorkflowSpec()));
     expect(t.github.state.secrets.size).toBe(0);
     expect(before.id).toBe(ios.body.runId);
     expect((await t.user("/v1/runners/doctor")).body.checks.every((c: any) => c.ok)).toBe(true);

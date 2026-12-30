@@ -23,13 +23,12 @@ export interface DeviceChoice {
 }
 
 export interface PlatformAdapter {
-  readonly platform: DevicePlatform;
   /** Everything this runner can boot. Android lists the SDK repository (slow). */
   catalog(): Promise<DeviceCatalog>;
   /**
    * Choose the device. Runs before Simlock starts (iOS switches Xcode here,
-   * since Simlock resolves its toolchain once). Throws DeviceRequestError
-   * when the runner cannot provide what was asked for.
+   * since Simlock resolves its toolchain once). Throws when the
+   * runner cannot provide what was asked for.
    */
   select(selector: DeviceProfile | null): Promise<DeviceChoice>;
   /** Install what Simlock needs to boot the choice (Android: SDK packages). */
@@ -43,18 +42,13 @@ export function bootedFromChoice(choice: DeviceChoice): BootedDevice {
   return { model: choice.model.name, os: choice.os.version, name: choice.model.name };
 }
 
-/** A requested device or OS this runner cannot provide; the run must fail. */
-export class DeviceRequestError extends Error {
-  override name = "DeviceRequestError";
-}
-
-/** pickDevice, throwing a DeviceRequestError that lists what the runner offers. */
+/** pickDevice, throwing an error that lists what the runner offers. */
 export function pickOrThrow(
   selector: DeviceProfile | null,
   catalog: DeviceCatalog,
 ): { model: CatalogModel; os: CatalogOs } {
   const pick = pickDevice(selector, catalog);
-  if (!pick.ok) throw new DeviceRequestError(pick.error);
+  if (!pick.ok) throw new Error(pick.error);
   return { model: pick.model, os: pick.os };
 }
 

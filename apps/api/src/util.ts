@@ -20,8 +20,8 @@ export function randomTokenHex(bytes = 32): string {
   return bytesToHex(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-export async function sha256Hex(input: string | ArrayBuffer): Promise<string> {
-  const data = typeof input === "string" ? new TextEncoder().encode(input) : input;
+export async function sha256Hex(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input);
   return bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)));
 }
 
@@ -32,10 +32,9 @@ export function bytesToHex(bytes: Uint8Array): string {
 }
 
 export function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.startsWith("0x") ? hex.slice(2) : hex;
-  const out = new Uint8Array(clean.length / 2);
+  const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
   return out;
 }
@@ -103,14 +102,11 @@ export function toPublicRepo(row: RepoRow): Repo {
 }
 
 /**
- * Whether a run's devices accept commands. Current agents report it in every
- * heartbeat; older ones only report Android readiness and registered iOS runs
- * once the simulator was up.
+ * Whether a run's devices accept commands. Agents register once a device is
+ * warm, so a live run is ready until a heartbeat says otherwise.
  */
 export function devicesReady(row: RunRow): boolean {
-  if (row.state !== "live") return false;
-  if (row.devices_ready !== null) return row.devices_ready === 1;
-  return row.platform === "ios" || row.android_ready === 1;
+  return row.state === "live" && row.devices_ready !== 0;
 }
 
 export function toPublicRun(row: RunRow): PublicRun {

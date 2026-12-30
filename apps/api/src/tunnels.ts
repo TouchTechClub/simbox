@@ -79,16 +79,6 @@ function tunnelZone(env: TunnelEnv): string {
   return (env.TUNNEL_ZONE ?? "").trim().toLowerCase();
 }
 
-/** True for hostnames this deployment hands out — one label under the zone. */
-export function isRunTunnelHostname(hostname: string, zone: string): boolean {
-  const suffix = `.${zone.toLowerCase()}`;
-  return (
-    !!zone &&
-    hostname.endsWith(suffix) &&
-    /^r-[0-9a-f]{16}$/.test(hostname.slice(0, -suffix.length))
-  );
-}
-
 async function cf<T>(env: TunnelEnv, method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,

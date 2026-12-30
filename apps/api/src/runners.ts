@@ -11,6 +11,7 @@ import {
   type RunnerSettings,
   type RunnerTarget,
 } from "@simbox/shared";
+import { cachePut } from "./util";
 import type { Env } from "./env";
 import { getRepoForUser } from "./db";
 
@@ -77,9 +78,10 @@ export async function writeInventory(
   repoId: number,
   inventory: RunnerInventory,
 ): Promise<void> {
-  await env.KV.put(
+  await cachePut(
+    env,
     inventoryKey(repoId, inventory.platform, inventory.runner),
     JSON.stringify(inventory),
-    { expirationTtl: INVENTORY_TTL_SECONDS },
+    INVENTORY_TTL_SECONDS,
   );
 }

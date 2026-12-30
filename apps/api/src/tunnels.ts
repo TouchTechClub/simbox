@@ -16,7 +16,7 @@ import type { Database } from "@simbox/db";
 import { SIMLOCK_PORT } from "@simbox/shared";
 import type { Env } from "./env";
 import type { RunRow } from "./db";
-import { nowSeconds, randomTokenHex } from "./util";
+import { cachePut, nowSeconds, randomTokenHex } from "./util";
 
 const API = "https://api.cloudflare.com/client/v4";
 export const TUNNEL_NAME_PREFIX = "simbox-run-";
@@ -57,23 +57,21 @@ export async function tunnelZoneDelegated(env: TunnelEnv): Promise<boolean> {
   const key = `cf_zone_delegated:${zone}`;
   const cached = await env.KV.get(key);
   if (cached) return cached === "1";
-  let delegated = false;
+  let json: { Status?: number; Answer?: Array<{ type: number; data: string }> };
   try {
     const res = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(zone)}&type=NS`, {
       headers: { accept: "application/dns-json" },
       signal: AbortSignal.timeout(5_000),
     });
-    const json = (await res.json()) as {
-      Status?: number;
-      Answer?: Array<{ type: number; data: string }>;
-    };
-    delegated =
-      json.Status === 0 &&
-      (json.Answer ?? []).some((a) => a.type === 2 && /\.ns\.cloudflare\.com\.?$/i.test(a.data));
+    json = await res.json();
   } catch {
-    // Unknown is treated as undelegated: a quick tunnel always works.
+    return false; // Unknown, so not cached: the runner's next attempt looks again.
   }
-  await env.KV.put(key, delegated ? "1" : "0", { expirationTtl: delegated ? 3_600 : 300 });
+  if (json.Status !== 0 && json.Status !== 3) return false; // SERVFAIL and the like
+  const delegated = (json.Answer ?? []).some(
+    (a) => a.type === 2 && /\.ns\.cloudflare\.com\.?$/i.test(a.data),
+  );
+  await cachePut(env, key, delegated ? "1" : "0", delegated ? 3_600 : 300);
   return delegated;
 }
 
@@ -134,7 +132,7 @@ async function zoneId(env: TunnelEnv): Promise<string> {
   );
   const id = zones.find((z) => z.name === zone)?.id;
   if (!id) throw new Error(`Tunnel zone ${zone} is not visible to the tunnel API token`);
-  await env.KV.put(key, id, { expirationTtl: 86_400 });
+  await cachePut(env, key, id, 86_400);
   return id;
 }
 

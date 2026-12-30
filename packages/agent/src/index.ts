@@ -272,6 +272,7 @@ async function requestRunConfig(): Promise<RunConfigResponse | null> {
     try {
       return await api().config(ids());
     } catch (err) {
+      if (runIsOver(err)) await shutdown("run is over (stopped before it went live)", 0);
       if (err instanceof HttpError && err.status < 500) {
         info(`run config unavailable (HTTP ${err.status}); preparing the default device`);
         return null;

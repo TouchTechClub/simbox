@@ -492,9 +492,17 @@ test("connect verifies push access and the installation; the workflow is editabl
     t.github.state.pushAccess.set("gho-user-a", false);
     expect((await t.call("PUT", "/v1/workflow", { spec: defaultWorkflowSpec() })).status).toBe(403);
 
+    // An expired GitHub sign-in says so, instead of a server error or "no push access".
+    t.github.state.expiredTokens.add("gho-user-a");
+    const expired = { status: 400, body: { error: "no_github_token" } };
+    expect(await t.call("PUT", "/v1/workflow", { spec: defaultWorkflowSpec() })).toMatchObject(
+      expired,
+    );
+    expect(await t.user("/v1/installations")).toMatchObject(expired);
     await t.user("/v1/repo/disconnect", {});
     expect(t.github.state.cancelled).toHaveLength(1);
     expect((await t.user("/v1/runners")).body.repository).toBeNull();
+    expect(await t.user("/v1/repo/connect", connect)).toMatchObject(expired);
   } finally {
     await t.close();
   }
@@ -569,6 +577,23 @@ test("each caller keeps its run; full small runners send others to new runs, up 
 
     // An invalid holder is rejected before anything is dispatched.
     expect((await ensure("bad holder!")).status).toBe(400);
+  } finally {
+    await t.close();
+  }
+});
+
+test("runs still work when KV refuses writes, as it does past the daily limit", async () => {
+  const t = await setup();
+  try {
+    await t.connectA();
+    const { runId } = (await t.user("/v1/runs/ensure", { platform: "ios" })).body;
+    t.storage.sqlite.run("update runs set created_at = created_at - 200");
+    t.env.KV.put = async () => {
+      throw new Error("KV put() limit exceeded for the day.");
+    };
+    const active = await t.user("/v1/runs/active");
+    expect(active.status).toBe(200);
+    expect(active.body.runs.map((run: { id: string }) => run.id)).toEqual([runId]);
   } finally {
     await t.close();
   }

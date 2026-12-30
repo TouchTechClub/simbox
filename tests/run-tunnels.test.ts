@@ -14,6 +14,8 @@ function fakeCloudflare() {
     { id: string; name: string; content: string; comment: string; created_on: string }
   >();
   const configs = new Map<string, unknown>();
+  /** How many of the next DNS lookups fail. */
+  const dnsFails = { count: 0 };
   let next = 0;
   const ok = (result: unknown) => Response.json({ success: true, errors: [], result });
   const fetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -23,6 +25,7 @@ function fakeCloudflare() {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(init.body as string) : undefined;
     if (url.hostname === "dns.google") {
+      if (dnsFails.count-- > 0) return Response.json({ Status: 2 }); // SERVFAIL
       const name = url.searchParams.get("name");
       // runnerbox is delegated to Cloudflare; a lapsed zone gets no NS answer.
       return Response.json(
@@ -76,7 +79,7 @@ function fakeCloudflare() {
     }
     throw new Error(`unexpected Cloudflare call ${method} ${path}`);
   };
-  return { tunnels, records, configs, fetch };
+  return { tunnels, records, configs, fetch, dnsFails };
 }
 
 test("runs get one named tunnel, foreign runs get none, and ended or orphaned tunnels are deleted", async () => {
@@ -157,6 +160,9 @@ test("runs get one named tunnel, foreign runs get none, and ended or orphaned tu
       (await post("/v1/runs/tunnel", { ghRunId: 77 }, { ...env, TUNNEL_ZONE: "lapsed.dpdns.org" }))
         .status,
     ).toBe(503);
+    // One failed lookup must not turn runners away: the next attempt asks again.
+    cloudflare.dnsFails.count = 1;
+    expect((await post("/v1/runs/tunnel", { ghRunId: 77 })).status).toBe(503);
     expect(cloudflare.tunnels.size).toBe(0);
     expect((await post("/v1/runs/tunnel", { ghRunId: 999 })).status).toBe(403);
 

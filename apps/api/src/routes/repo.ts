@@ -5,13 +5,14 @@ import type { RepoStatusResponse } from "@simbox/shared";
 import type { AppContext } from "../middleware";
 import { requireUser } from "../middleware";
 import { getRepoForUser, type RepoRow } from "../db";
-import { apiError, nowSeconds, randomTokenHex, sha256Hex, toPublicRepo } from "../util";
+import { apiError, cachePut, nowSeconds, randomTokenHex, sha256Hex, toPublicRepo } from "../util";
 import {
   deleteSimboxTokenSecret,
   deleteWorkflowFile,
   gh,
   GithubApiError,
   installationToken,
+  RELOGIN_MESSAGE,
   userRepoAccess,
   writeSimboxTokenSecret,
 } from "../github";
@@ -55,10 +56,17 @@ repoRoutes.get("/v1/installations", async (c) => {
   if (!user.githubAccessToken) {
     return apiError(c, 400, "no_github_token", "Re-login required: missing GitHub token.");
   }
-  const installations = await gh<UserInstallationsResponse>(
-    user.githubAccessToken,
-    "/user/installations?per_page=100",
-  );
+  let installations: UserInstallationsResponse;
+  try {
+    installations = await gh<UserInstallationsResponse>(
+      user.githubAccessToken,
+      "/user/installations?per_page=100",
+    );
+  } catch (e) {
+    if (e instanceof GithubApiError && e.status === 401)
+      return apiError(c, 400, "no_github_token", RELOGIN_MESSAGE);
+    throw e;
+  }
   const repos: Array<{
     repo_id: number;
     full_name: string;
@@ -132,7 +140,14 @@ repoRoutes.post("/v1/repo/connect", async (c) => {
   if (!user.githubAccessToken)
     return apiError(c, 400, "no_github_token", "Re-login required: missing GitHub token.");
 
-  const access = await userRepoAccess(user.githubAccessToken, body.full_name);
+  let access;
+  try {
+    access = await userRepoAccess(user.githubAccessToken, body.full_name);
+  } catch (e) {
+    if (e instanceof GithubApiError && e.status === 401)
+      return apiError(c, 400, "no_github_token", RELOGIN_MESSAGE);
+    throw e;
+  }
   if (!access || access.id !== body.repo_id)
     return apiError(c, 404, "repo_not_found", "You don't have access to that repository.");
   if (!access.canPush)
@@ -257,7 +272,7 @@ repoRoutes.get("/v1/repo/status", async (c) => {
   // Dashboards poll this; check GitHub at most once a minute per repo.
   const throttleKey = `repo_status_check:${repo.repo_id}`;
   if ((repo.state === "pending_pr" || repo.pr_url) && !(await c.env.KV.get(throttleKey))) {
-    await c.env.KV.put(throttleKey, "1", { expirationTtl: 60 });
+    await cachePut(c.env, throttleKey, "1", 60);
     try {
       const token = await installationToken(c.env, repo.installation_id);
       repo = (await refreshWorkflowState(db, token, repo)).repo;

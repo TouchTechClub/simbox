@@ -8,10 +8,8 @@ import type { VariantProps } from "class-variance-authority";
 type BadgeVariant = VariantProps<typeof badgeVariants>["variant"];
 
 /** Small colored dot used inside status badges. */
-function Dot({ className, pulse = false }: { className?: string; pulse?: boolean }) {
-  return (
-    <span className={cn("size-1.5 rounded-full bg-current", pulse && "animate-pulse", className)} />
-  );
+function Dot({ pulse = false }: { pulse?: boolean }) {
+  return <span className={cn("size-1.5 rounded-full bg-current", pulse && "animate-pulse")} />;
 }
 
 function StatusBadge({

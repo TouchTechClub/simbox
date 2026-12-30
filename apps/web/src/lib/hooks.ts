@@ -71,8 +71,6 @@ export function useNow(): number {
   return now;
 }
 
-// ---- time formatting ----
-
 function pad(n: number): string {
   return String(n).padStart(2, "0");
 }

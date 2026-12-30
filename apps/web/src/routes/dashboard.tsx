@@ -50,9 +50,7 @@ import { formatRunner } from "@simbox/shared/runners";
 import { remoteProfile } from "@simbox/shared/remote-profile";
 import { DevicePreviewPanel } from "@/components/device-preview";
 
-const STARTING_STATES = new Set(["dispatching", "queued", "booting", "closing"]);
-
-// ---- header ----
+const STARTING_STATES = new Set(["dispatching", "queued", "booting"]);
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -74,8 +72,6 @@ function PageHeader() {
     </div>
   );
 }
-
-// ---- toolbar ----
 
 function Toolbar() {
   const queryClient = useQueryClient();
@@ -127,8 +123,6 @@ function Toolbar() {
     </div>
   );
 }
-
-// ---- repository panel (side column) ----
 
 function RepoPanel() {
   const status = useRepoStatus();
@@ -340,8 +334,6 @@ function GettingStartedPanel() {
   );
 }
 
-// ---- live run panel (main column) ----
-
 function EmptyRunState() {
   return (
     <Card className="relative overflow-hidden">
@@ -535,7 +527,7 @@ function RunCard({ run, onPreview }: { run: PublicRun; onPreview?: () => void })
           </div>
         ) : null}
 
-        {STARTING_STATES.has(run.state) && run.state !== "closing" ? (
+        {STARTING_STATES.has(run.state) ? (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin text-primary" />
             runner is coming up — connect command appears when it&apos;s live
@@ -564,8 +556,6 @@ function RunCard({ run, onPreview }: { run: PublicRun; onPreview?: () => void })
     </Card>
   );
 }
-
-// ---- history table ----
 
 function HistoryPanel() {
   const runs = useRuns();

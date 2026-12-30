@@ -169,8 +169,9 @@ async function runRemote(
       stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",
       env,
     });
-    child.stdout?.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr?.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    // Decode as a stream: a character can be split across two chunks.
+    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     child.on("error", reject);
     child.on("close", (status) => resolve(status ?? 1));
   });

@@ -384,6 +384,16 @@ function LiveRunsPanel({
       </Card>
     );
   }
+  if (active.isError && !active.data)
+    return (
+      <Notice variant="destructive">
+        <CircleAlert />
+        <span>
+          Could not load your runs: {active.error.message}. A run may still be active; this page
+          keeps trying.
+        </span>
+      </Notice>
+    );
   const runs = active.data?.runs ?? [];
   if (!runs.length) return <EmptyRunState />;
   const live = runs.filter((run) => run.state === "live");

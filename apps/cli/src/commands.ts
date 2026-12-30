@@ -16,6 +16,7 @@ import {
   repairRepo,
   repoStatus,
   startDeviceFlow,
+  steadyPoll,
   stopRun,
 } from "./client.js";
 import { authPath, saveToken, webBaseUrl } from "./config.js";
@@ -54,9 +55,11 @@ export async function cmdLogin(): Promise<void> {
   let interval = Math.max(1, flow.interval) * 1000;
 
   let token: string | null = null;
+  const poll = steadyPoll(() => pollDeviceToken(flow.device_code));
   while (Date.now() < deadline) {
     await sleep(interval);
-    const res = await pollDeviceToken(flow.device_code);
+    const res = await poll();
+    if (!res) continue;
     if (res.ok) {
       token = res.token;
       break;
@@ -113,11 +116,12 @@ export async function cmdInit(): Promise<void> {
   const spinner = new Spinner("Waiting for repo connection");
   spinner.begin();
   const deadline = Date.now() + INIT_TIMEOUT_MS;
+  const poll = steadyPoll(repoStatus);
 
   while (Date.now() < deadline) {
     await sleep(INIT_POLL_MS);
-    const status: RepoStatusResponse = await repoStatus();
-    if (status.connected && status.repo) {
+    const status: RepoStatusResponse | null = await poll();
+    if (status?.connected && status.repo) {
       spinner.succeed("Repo connected");
       printRepoConnected(status.repo);
       return;

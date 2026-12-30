@@ -5,7 +5,6 @@ import { useState, type FormEvent } from "react";
 import {
   RUNNER_PRESETS,
   formatRunner,
-  parseRunnerInput,
   sameRunner,
   type DevicePlatform,
   type RunnerPreferences,
@@ -18,9 +17,9 @@ import { Label } from "@/components/ui/label";
 import { Notice } from "@/components/ui/notice";
 import { api } from "@/lib/api";
 import { queryKeys } from "@/lib/hooks";
+import { selectedRunner, type Selection } from "@/lib/runner-selection";
 import { appRoute } from "./app";
 
-type Selection = { choice: string; custom: string };
 function selection(runner: RunnerTarget | null, platform: DevicePlatform): Selection {
   if (!runner) return { choice: "inherit", custom: "" };
   const preset = RUNNER_PRESETS.find(
@@ -53,14 +52,7 @@ function RunnerForm({
     setError(null);
     try {
       const parse = (platform: DevicePlatform) =>
-        values[platform].choice === "inherit"
-          ? null
-          : parseRunnerInput(
-              values[platform].choice === "custom"
-                ? values[platform].custom
-                : values[platform].choice,
-              platform,
-            );
+        selectedRunner(values[platform], platform, initial[platform]);
       await save(scope, { ios: parse("ios"), android: parse("android") });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save runners.");

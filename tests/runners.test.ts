@@ -8,6 +8,7 @@ import {
   sameRunner,
   validateRunner,
 } from "../packages/shared/src/runners.js";
+import { selectedRunner } from "../apps/web/src/lib/runner-selection";
 
 test("runner precedence is CLI, repository, account, then GitHub; platform inheritance is independent", () => {
   const account = {
@@ -101,4 +102,14 @@ test("settings patches reject malformed shapes and reset only the requested plat
     sameRunner({ labels: ["Linux", "SELF-HOSTED"] }, { labels: ["self-hosted", "linux"] }),
   ).toBe(true);
   expect(() => parseRunnerInput('["linux","LINUX"]', "android")).toThrow("unique");
+});
+
+test("saving the Runners page keeps a device limit set from the CLI, until the runner changes", () => {
+  const before = { labels: ["blacksmith-12vcpu-macos-latest"], maxDevices: 2 };
+  const custom = (label: string) => ({ choice: "custom", custom: label });
+  expect(selectedRunner(custom("blacksmith-12vcpu-macos-latest"), "ios", before)).toEqual(before);
+  expect(selectedRunner({ choice: "macos-latest", custom: "" }, "ios", before)).toEqual({
+    labels: ["macos-latest"],
+  });
+  expect(selectedRunner({ choice: "inherit", custom: "" }, "ios", before)).toBeNull();
 });

@@ -30,6 +30,9 @@ export class CliError extends Error {
   }
 }
 
+/** The API could not be reached or did not answer in time. */
+export class UnreachableError extends CliError {}
+
 export class ApiRequestError extends Error {
   constructor(
     readonly status: number,
@@ -57,13 +60,13 @@ interface RequestOptions {
   timeoutMs?: number;
 }
 
-function unreachable(err: unknown, timeoutMs: number): CliError {
+function unreachable(err: unknown, timeoutMs: number): UnreachableError {
   const error = err as Error;
   if (error?.name === "TimeoutError" || error?.name === "AbortError")
-    return new CliError(
+    return new UnreachableError(
       `${apiBaseUrl()} did not answer within ${Math.round(timeoutMs / 1000)}s — check your connection and retry.`,
     );
-  return new CliError(
+  return new UnreachableError(
     `Could not reach ${apiBaseUrl()} — check your connection. (${error?.message ?? String(err)})`,
   );
 }
@@ -95,7 +98,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
     throw unreachable(err, timeoutMs);
   }
 
-  if (res.status === 401 || res.status === 403) {
+  if (res.status === 401) {
     throw new ApiRequestError(
       res.status,
       "unauthorized",
@@ -119,6 +122,30 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   } catch (err) {
     throw unreachable(err, timeoutMs);
   }
+}
+
+/** How long a wait rides out an unreachable or failing API before giving up. */
+const POLL_OUTAGE_MS = 2 * 60_000;
+
+/**
+ * Polls inside a long wait: a dropped connection or a brief API error answers
+ * null (poll again) instead of ending a wait whose run keeps spending minutes.
+ */
+export function steadyPoll<T>(read: () => Promise<T>, now = Date.now): () => Promise<T | null> {
+  let failingSince: number | null = null;
+  return async () => {
+    try {
+      const value = await read();
+      failingSince = null;
+      return value;
+    } catch (err) {
+      const brief =
+        err instanceof UnreachableError || (err instanceof ApiRequestError && err.status >= 500);
+      failingSince ??= now();
+      if (!brief || now() - failingSince >= POLL_OUTAGE_MS) throw err;
+      return null;
+    }
+  };
 }
 
 async function parseErrorBody(res: Response): Promise<ApiError | null> {
@@ -180,6 +207,8 @@ export async function pollDeviceToken(deviceCode: string): Promise<DeviceTokenRe
     error_description?: string;
   } | null;
   if (res.ok && body?.access_token) return { ok: true, token: body.access_token };
+  if (res.status >= 500)
+    throw new ApiRequestError(res.status, `http_${res.status}`, `HTTP ${res.status}`);
   return {
     ok: false,
     error: body?.error ?? `http_${res.status}`,

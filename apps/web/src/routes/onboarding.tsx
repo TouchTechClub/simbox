@@ -119,6 +119,12 @@ function InstallAndPick({ onPicked }: { onPicked: () => void }) {
               <Loader2 className="size-3.5 animate-spin" />
               waiting for an installation…
             </p>
+            {installations.isError ? (
+              <Notice variant="destructive">
+                <CircleAlert />
+                <span>{installations.error.message}</span>
+              </Notice>
+            ) : null}
           </CardContent>
         </Card>
       ) : (
@@ -374,6 +380,18 @@ function Onboarding() {
       setStep(status.data.connected && status.data.repo ? "progress" : "install");
     }
   }, [status.data, step]);
+
+  if (step === null && status.isError) {
+    return (
+      <Notice variant="destructive">
+        <CircleAlert />
+        <span>Could not load your setup: {status.error.message}</span>
+        <Button variant="outline" onClick={() => void status.refetch()}>
+          Retry
+        </Button>
+      </Notice>
+    );
+  }
 
   if (step === null) {
     return (

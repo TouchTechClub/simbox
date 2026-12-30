@@ -13,6 +13,8 @@ export interface FakeRun {
 
 export function fakeGithub(options: { fullName: string; repoId: number }) {
   const state = {
+    /** Repository names per App installation of the user. */
+    installations: new Map<number, string[]>(),
     /** Workflow file per branch; null deletes it. */
     files: new Map<string, string>(),
     protectedDefault: false,
@@ -26,8 +28,6 @@ export function fakeGithub(options: { fullName: string; repoId: number }) {
     pulls: [] as Array<{ head: string; base: string; html_url: string }>,
     /** Per user OAuth token: push access to the repository. */
     pushAccess: new Map<string, boolean>(),
-    /** Repository names per App installation of the user. */
-    installations: new Map<number, string[]>(),
     nextRunId: 1000,
     calls: [] as string[],
   };

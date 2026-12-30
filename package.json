@@ -19,7 +19,6 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests",
-    "test:preview-worker": "node scripts/verify-preview-worker.cjs",
     "typecheck": "bun run --filter '*' typecheck",
     "check": "oxlint && oxfmt --check",
     "check:fix": "oxlint --fix && oxfmt --write",

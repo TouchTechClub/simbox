@@ -45,7 +45,7 @@ One-time:
 ```bash
 cd packages/infra
 bunx alchemy profile edit        # or export CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
-cp .env.example .env             # fill values below
+$EDITOR .env                     # values below
 ```
 
 ### `packages/infra/.env`
@@ -152,16 +152,11 @@ The committed workflow uses `TouchTechClub/runner@v1` — needs a real repo:
 # 1. Create github.com/TouchTechClub/simbox, push this monorepo there
 git remote add origin git@github.com:TouchTechClub/simbox.git && git push -u origin main
 
-# 2. Create github.com/TouchTechClub/runner, push action-src/ contents there
-#    (action.yml at repo root), tag it:
-cd action-src && git init && git add -A && git commit -m "v1" \
-  && git remote add origin git@github.com:TouchTechClub/runner.git && git push -u origin main \
-  && git tag v1 && git push origin v1
+# 2. Create github.com/TouchTechClub/runner with action-src/README.md on main
 
-# 3. Build + publish the agent release (cross-compiles darwin-arm64 + linux-x64)
-cd action-src && ./release.sh 1.0.0
-#    → builds packages/agent, tars, computes sha256, re-renders action.yml,
-#      prints gh release commands for TouchTechClub/simbox/releases/tag/v1.0.0
+# 3. Publish the first release: see §7. It renders action.yml from
+#    action-src/action.yml.template, pushes it to the runner repo and tags v1.
+git tag v1.0.0 && git push origin v1.0.0
 ```
 
 `action.yml` pins the release it was rendered for: its `version` input defaults

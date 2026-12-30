@@ -1,6 +1,6 @@
 # v3: Simlock under the hood
 
-Status: **in progress** on `refactor/use-simlock-leasing`. The architecture is settled (no gateway,
+Status: **shipped** in v0.6.0. The architecture is settled (no gateway,
 spike S4). The defaults taken for D2–D4 are listed under [Decisions](#decisions).
 
 ## Goal
@@ -144,7 +144,7 @@ socket. Android no longer gets video over the socket.
 ## Spike results (2026-10-31, simlock 0.4.0, agent-device 0.21.35)
 
 S1–S3 ran with a gateway on a dev box; S4 is the design we are building. Runs were on
-`SparshKaushik/rb-sim-test` branch `spike/simlock` (`macos-latest`: 3 vCPU, 7 GB, Xcode 26.6,
+a test repo (`macos-latest`: 3 vCPU, 7 GB, Xcode 26.6,
 iOS 26.2–26.5; `ubuntu-latest`: 4 vCPU, 16 GB, KVM).
 
 ### S1 Runner: works, with fixes we must ship
@@ -209,7 +209,7 @@ iOS 26.2–26.5; `ubuntu-latest`: 4 vCPU, 16 GB, KVM).
   DO (`containerFetch`), not from the Worker.
 - **Local `wrangler dev` isn't possible on this arm64 box.** Wrangler hard-codes `linux/amd64`
   image builds, npm segfaults under QEMU, and amd64 Node under QEMU hangs. Spike code:
-  `/tmp/spike/cf` (Worker + `GatewayHost` DO + sidecar).
+  (a Worker + `GatewayHost` DO + sidecar).
 - The Cloudflare-side questions (WebSocket uplink through a DO, container sleep) are moot without
   a gateway. The quick-tunnel stream buffering seen here does not happen on a named tunnel (S4).
 

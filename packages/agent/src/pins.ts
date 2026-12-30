@@ -1,6 +1,6 @@
 /**
  * Pinned versions of everything the agent downloads at runtime.
- * Bump these (via action-src/release.sh) when cutting a new agent release,
+ * Bump these when cutting a new agent release,
  * after an end-to-end run on both platforms: Simlock moves fast.
  */
 export const PINS = {

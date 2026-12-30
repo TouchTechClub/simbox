@@ -18,9 +18,8 @@ import type {
 import { user } from "./auth";
 
 /**
- * App tables — snake_case names/properties matching the original hand-written
- * SQL (migrations/0001+0003). Timestamps are unix SECONDS as integers (not
- * timestamp_ms) — the API does `created_at * 1000` when emitting contracts.
+ * App tables with snake_case names and properties. Timestamps are unix SECONDS
+ * as integers (not timestamp_ms); the API does `created_at * 1000` when emitting contracts.
  */
 export const installations = sqliteTable("installations", {
   installation_id: integer("installation_id").primaryKey(),
@@ -88,8 +87,8 @@ export const runs = sqliteTable(
     booted_device: text("booted_device", { mode: "json" }).$type<BootedDevice>(),
     tunnel_url: text("tunnel_url"),
     daemon_token: text("daemon_token"),
-    // Named Cloudflare tunnel provisioned for this run; null for quick tunnels
-    // and once cleanup has deleted it.
+    // Named Cloudflare tunnel provisioned for this run; null before
+    // that and once cleanup has deleted it.
     tunnel_id: text("tunnel_id"),
     tunnel_hostname: text("tunnel_hostname"),
     tunnel_dns_record_id: text("tunnel_dns_record_id"),

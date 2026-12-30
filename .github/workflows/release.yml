@@ -4,12 +4,15 @@ name: Release
 #   git tag v0.2.0 && git push origin v0.2.0
 #
 # jobs:
-#   quality   — typecheck + lint gate
-#   agent     — build simbox-agent (macOS), upload tarball to this repo's
-#               GitHub Release, re-render action.yml with its sha256
-#   deploy    — alchemy deploy (D1 migrations + worker + web) to Cloudflare
-#   cli       — npm publish with provenance (trusted publishing, no token)
-#   runner    — update TouchTechClub/runner action.yml + retag v1
+#   quality     — typecheck, lint and tests; nothing is published before it passes
+#   agent-build — build simbox-agent (macOS) and render action.yml with its sha256
+#   agent       — upload the tarballs to this repo's GitHub Release
+#   cli         — npm publish with provenance (trusted publishing, no token)
+#   runner      — update TouchTechClub/runner action.yml + retag v1
+#   deploy      — alchemy deploy (D1 migrations + worker + web) to Cloudflare
+#   record      — commit the released versions back to main
+#
+# If a job fails, use "Re-run failed jobs": every publishing step can run again.
 
 on:
   push:
@@ -57,9 +60,9 @@ jobs:
       - run: bun run check
       - run: bun run test
 
-  # ---- simbox-agent binary → GitHub Release (sha256-pinned) ----
-  agent:
-    needs: [preflight, quality]
+  # ---- simbox-agent binary (publishes nothing, so it runs beside quality) ----
+  agent-build:
+    needs: preflight
     runs-on: macos-latest
     env:
       TAG: ${{ needs.preflight.outputs.tag }}
@@ -93,12 +96,31 @@ jobs:
           sed -e "s/{{SHA256}}/${{ steps.pkg.outputs.sha256 }}/" \
             -e "s/{{SHA256_LINUX}}/${{ steps.pkg.outputs.sha256_linux }}/" \
             -e "s/{{VERSION}}/$TAG/" \
-            action-src/action.yml.template > action-src/action.yml
-          cp action-src/action.yml runner-action.yml
-      - name: Upload tarball to GitHub Release
+            action-src/action.yml.template > runner-action.yml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-release
+          path: |
+            simbox-agent-darwin-arm64.tar.gz
+            simbox-agent-linux-amd64.tar.gz
+            runner-action.yml
+          if-no-files-found: error
+          retention-days: 30 # as long as failed jobs can be re-run
+
+  # ---- tarballs → GitHub Release (sha256-pinned by action.yml) ----
+  agent:
+    needs: [preflight, quality, agent-build]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.preflight.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-release
+      - name: Upload tarballs to GitHub Release
         run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "simbox $TAG" --generate-notes
           gh release upload "$TAG" simbox-agent-darwin-arm64.tar.gz simbox-agent-linux-amd64.tar.gz \
             --repo "$GITHUB_REPOSITORY" --clobber
@@ -109,23 +131,6 @@ jobs:
           # pinned to a commit from before version pinning.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Commit rendered action.yml back to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add action-src/action.yml packages/agent/package.json
-          git diff --cached --quiet || {
-            git commit -m "release: action.yml sha256 for $TAG"
-            # race-safe: main may have moved since checkout (concurrent pushes)
-            git pull --rebase origin main
-            git push origin HEAD:main
-          }
-      - name: Upload rendered action.yml for runner job
-        uses: actions/upload-artifact@v4
-        with:
-          name: runner-action
-          path: runner-action.yml
-          retention-days: 1
 
   # ---- deploy API + web + D1/KV via alchemy ----
   deploy:
@@ -210,8 +215,21 @@ jobs:
       - run: bun run --cwd apps/cli build
       # node22 ships npm 10; trusted publishing requires npm >= 11.5.1
       - run: npm install -g npm@latest
+      # npm versions are immutable; a re-run must skip one that already went out.
+      - name: Check npm for this version
+        id: npm
+        run: |
+          version="${{ needs.preflight.outputs.version }}"
+          if found=$(npm view "@touchtechclub/simbox@$version" version 2>npm-view.log); then
+            [ "$found" = "$version" ] || exit 0
+            echo "::notice::simbox $version is already on npm, skipping publish"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif ! grep -q E404 npm-view.log; then
+            cat npm-view.log >&2; exit 1
+          fi
       - name: Publish (OIDC trusted publishing)
         id: oidc
+        if: steps.npm.outputs.published != 'true'
         continue-on-error: true
         run: cd apps/cli && npm publish --provenance --access public
       # Fallback when the npmjs.com trusted-publisher config doesn't match
@@ -225,16 +243,6 @@ jobs:
           cd apps/cli
           echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" >> "$HOME/.npmrc"
           npm publish --provenance --access public
-      - name: Commit version bump back to main
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apps/cli/package.json
-          git diff --cached --quiet || {
-            git commit -m "release(cli): v${{ needs.preflight.outputs.version }}"
-            git pull --rebase origin main
-            git push origin HEAD:main
-          }
 
   # ---- update the public composite action ----
   # Uses OUR GitHub App (installed on TouchTechClub/runner) to mint an
@@ -246,7 +254,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: runner-action
+          name: agent-release
       - uses: actions/create-github-app-token@v2
         id: runner-token
         with:
@@ -273,3 +281,43 @@ jobs:
           # Always retag — v1 must track the latest action.yml even when the
           # file itself didn't change this release.
           git tag -f v1 && git push -f origin v1
+
+  # ---- commit released versions back to main ----
+  # One job, after everything is live: two jobs pushing to main at once is how
+  # v0.6.8 lost its runner action and deploy.
+  record:
+    needs: [preflight, agent-build, cli, runner, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-release
+          path: release
+      - name: Commit versions and action.yml to main
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main && git reset --hard origin/main
+            cp release/runner-action.yml action-src/action.yml
+            node -e '
+              const fs = require("fs");
+              for (const p of ["apps/cli/package.json", "packages/agent/package.json"]) {
+                const pkg = JSON.parse(fs.readFileSync(p, "utf8"));
+                pkg.version = process.env.VERSION;
+                fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
+              }
+            '
+            git add action-src/action.yml apps/cli/package.json packages/agent/package.json
+            git diff --cached --quiet && exit 0
+            git commit -m "release: v$VERSION"
+            git push origin HEAD:main && exit 0
+            sleep $((attempt * 2))
+          done
+          echo "Could not push to main; the release itself is complete." >&2
+          exit 1

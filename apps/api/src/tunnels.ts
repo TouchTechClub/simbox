@@ -16,7 +16,7 @@ import type { Database } from "@simbox/db";
 import { SIMLOCK_PORT } from "@simbox/shared";
 import type { Env } from "./env";
 import type { RunRow } from "./db";
-import { nowSeconds, randomTokenHex } from "./util";
+import { cachePut, nowSeconds, randomTokenHex } from "./util";
 
 const API = "https://api.cloudflare.com/client/v4";
 export const TUNNEL_NAME_PREFIX = "simbox-run-";
@@ -71,7 +71,7 @@ export async function tunnelZoneDelegated(env: TunnelEnv): Promise<boolean> {
   const delegated = (json.Answer ?? []).some(
     (a) => a.type === 2 && /\.ns\.cloudflare\.com\.?$/i.test(a.data),
   );
-  await env.KV.put(key, delegated ? "1" : "0", { expirationTtl: delegated ? 3_600 : 300 });
+  await cachePut(env, key, delegated ? "1" : "0", delegated ? 3_600 : 300);
   return delegated;
 }
 
@@ -132,7 +132,7 @@ async function zoneId(env: TunnelEnv): Promise<string> {
   );
   const id = zones.find((z) => z.name === zone)?.id;
   if (!id) throw new Error(`Tunnel zone ${zone} is not visible to the tunnel API token`);
-  await env.KV.put(key, id, { expirationTtl: 86_400 });
+  await cachePut(env, key, id, 86_400);
   return id;
 }
 

@@ -5,7 +5,7 @@ import type { RepoStatusResponse } from "@simbox/shared";
 import type { AppContext } from "../middleware";
 import { requireUser } from "../middleware";
 import { getRepoForUser, type RepoRow } from "../db";
-import { apiError, nowSeconds, randomTokenHex, sha256Hex, toPublicRepo } from "../util";
+import { apiError, cachePut, nowSeconds, randomTokenHex, sha256Hex, toPublicRepo } from "../util";
 import {
   deleteSimboxTokenSecret,
   deleteWorkflowFile,
@@ -272,7 +272,7 @@ repoRoutes.get("/v1/repo/status", async (c) => {
   // Dashboards poll this; check GitHub at most once a minute per repo.
   const throttleKey = `repo_status_check:${repo.repo_id}`;
   if ((repo.state === "pending_pr" || repo.pr_url) && !(await c.env.KV.get(throttleKey))) {
-    await c.env.KV.put(throttleKey, "1", { expirationTtl: 60 });
+    await cachePut(c.env, throttleKey, "1", 60);
     try {
       const token = await installationToken(c.env, repo.installation_id);
       repo = (await refreshWorkflowState(db, token, repo)).repo;

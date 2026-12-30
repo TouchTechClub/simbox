@@ -1,6 +1,7 @@
 import type { Context, Env as HonoEnv } from "hono";
 import type { AuthUser, RepoRow, RunRow } from "./db";
 import type { ApiError, PublicRun, Repo, RunSummary, User } from "@simbox/shared";
+import type { Env } from "./env";
 
 export function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -148,4 +149,21 @@ export function toRunSummary(row: RunRow): RunSummary {
     endedAt: toMsOrNull(row.ended_at),
     endReason: row.end_reason,
   };
+}
+
+/**
+ * Store a value the API can do without. Writes fail once the account's daily
+ * KV limit is used up, and that must not fail the request.
+ */
+export async function cachePut(
+  env: Pick<Env, "KV">,
+  key: string,
+  value: string,
+  ttlSeconds: number,
+): Promise<void> {
+  try {
+    await env.KV.put(key, value, { expirationTtl: ttlSeconds });
+  } catch (error) {
+    console.error("KV write failed", key.split(":")[0], String(error));
+  }
 }

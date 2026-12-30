@@ -582,6 +582,23 @@ test("each caller keeps its run; full small runners send others to new runs, up 
   }
 });
 
+test("runs still work when KV refuses writes, as it does past the daily limit", async () => {
+  const t = await setup();
+  try {
+    await t.connectA();
+    const { runId } = (await t.user("/v1/runs/ensure", { platform: "ios" })).body;
+    t.storage.sqlite.run("update runs set created_at = created_at - 200");
+    t.env.KV.put = async () => {
+      throw new Error("KV put() limit exceeded for the day.");
+    };
+    const active = await t.user("/v1/runs/active");
+    expect(active.status).toBe(200);
+    expect(active.body.runs.map((run: { id: string }) => run.id)).toEqual([runId]);
+  } finally {
+    await t.close();
+  }
+});
+
 test("an ensure that loses the insert race reports the winning run", async () => {
   const t = await setup();
   try {

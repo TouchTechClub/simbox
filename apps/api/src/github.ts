@@ -9,6 +9,7 @@ import {
 import { sealedBox } from "./sealedbox";
 import type { Env } from "./env";
 import {
+  cachePut,
   base64ToBytes,
   bytesToBase64,
   bytesToBase64Url,
@@ -139,9 +140,7 @@ export async function installationToken(env: Env, installationId: number): Promi
   );
   const expiresAt = Math.floor(new Date(res.expires_at).getTime() / 1000);
   const ttl = Math.max(60, expiresAt - nowSeconds() - 120);
-  await env.KV.put(kvKey, JSON.stringify({ token: res.token, expiresAt }), {
-    expirationTtl: ttl,
-  });
+  await cachePut(env, kvKey, JSON.stringify({ token: res.token, expiresAt }), ttl);
   return res.token;
 }
 

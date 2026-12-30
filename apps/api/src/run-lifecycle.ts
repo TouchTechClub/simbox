@@ -22,7 +22,7 @@ import {
   installationToken,
 } from "./github";
 import { releaseRunTunnel } from "./tunnels";
-import { nowSeconds } from "./util";
+import { cachePut, nowSeconds } from "./util";
 
 /** States that hold a platform slot. */
 export const ACTIVE_STATES = [
@@ -310,9 +310,12 @@ export async function reconcileRun(
 
   const throttleKey = `gh_check:${run.id}`;
   if (await ctx.env.KV.get(throttleKey)) return run;
-  await ctx.env.KV.put(throttleKey, "1", {
-    expirationTtl: run.state === "live" ? LIVE_CHECK_THROTTLE_SECONDS : GH_CHECK_THROTTLE_SECONDS,
-  });
+  await cachePut(
+    ctx.env,
+    throttleKey,
+    "1",
+    run.state === "live" ? LIVE_CHECK_THROTTLE_SECONDS : GH_CHECK_THROTTLE_SECONDS,
+  );
   const token = await ctx.token();
   if (!token) return run;
 

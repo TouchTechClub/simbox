@@ -3,15 +3,17 @@ import { createRoute } from "@tanstack/react-router";
 import { CheckCircle2, CircleAlert, Loader2, ShieldAlert, TerminalSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { GitHubIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { authClient } from "@/lib/auth-client";
+import { claimDeviceCode } from "@/lib/device-claim";
 import { rootRoute } from "./root";
 
 type DeviceSearch = { user_code?: string };
 
-type Phase = "claiming" | "confirm" | "done" | "denied" | "error";
+type Phase = "claiming" | "signin" | "confirm" | "done" | "denied" | "error";
 
 function DevicePage() {
   const { user_code } = deviceRoute.useSearch();
@@ -19,17 +21,13 @@ function DevicePage() {
   const [error, setError] = useState<string | null>(null);
   const claimed = useRef(false);
 
-  // Step 1: GET /device claims the pending code for this session — only this
-  // session can then approve or deny it.
+  // Step 1: claim the pending code for this session — only this session can
+  // then approve or deny it. Signed-out visitors have to sign in first.
   const claim = useMutation({
-    mutationFn: (code: string) => authClient.device({ query: { user_code: code } }),
+    mutationFn: (code: string) => claimDeviceCode(authClient, code),
     onSuccess: (res) => {
-      if (res.error) {
-        setError(res.error.error_description ?? res.error.error);
-        setPhase("error");
-      } else {
-        setPhase("confirm");
-      }
+      if (res.phase === "error") setError(res.message);
+      setPhase(res.phase);
     },
     onError: (e) => {
       setError(e instanceof Error ? e.message : "Invalid or expired code");
@@ -91,6 +89,25 @@ function DevicePage() {
               <Loader2 className="size-4 animate-spin" />
               verifying code <span className="font-mono">{user_code}</span>…
             </p>
+          ) : phase === "signin" ? (
+            <>
+              <p className="text-sm text-muted-foreground">
+                Sign in to approve code <span className="font-mono">{user_code}</span>. You&apos;ll
+                come straight back here.
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void authClient.signIn.social({
+                    provider: "github",
+                    callbackURL: window.location.href,
+                  });
+                }}
+              >
+                <GitHubIcon className="size-4" />
+                Continue with GitHub
+              </Button>
+            </>
           ) : phase === "confirm" ? (
             <>
               <div className="rounded-md border border-border bg-muted/40 py-4 text-center font-mono text-2xl font-semibold tracking-[0.2em]">

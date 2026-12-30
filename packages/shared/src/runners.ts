@@ -1,6 +1,5 @@
 import {
   mergeDeviceProfiles,
-  validateDeviceProfile,
   type DeviceProfile,
   type DevicePreferences,
 } from "./device-profile.js";
@@ -226,11 +225,9 @@ export function resolveRunner(
   repository: RunnerPreferences | null,
   override?: RunnerTarget,
 ): ResolvedRunner {
-  if (override) return { runner: validateRunner(override, platform), source: "override" };
-  if (repository?.[platform])
-    return { runner: validateRunner(repository[platform], platform), source: "repository" };
-  if (account[platform])
-    return { runner: validateRunner(account[platform], platform), source: "account" };
+  if (override) return { runner: override, source: "override" };
+  if (repository?.[platform]) return { runner: repository[platform], source: "repository" };
+  if (account[platform]) return { runner: account[platform], source: "account" };
   return { runner: DEFAULT_RUNNERS[platform], source: "default" };
 }
 
@@ -242,12 +239,9 @@ export function resolveDevice(
   override?: DeviceProfile | null,
 ): LayeredDevice {
   const layers: Array<[RunnerSource, DeviceProfile | null]> = [
-    ["account", account[platform] ? validateDeviceProfile(account[platform], platform) : null],
-    [
-      "repository",
-      repository?.[platform] ? validateDeviceProfile(repository[platform], platform) : null,
-    ],
-    ["override", override ? validateDeviceProfile(override, platform) : null],
+    ["account", account[platform]],
+    ["repository", repository?.[platform] ?? null],
+    ["override", override ?? null],
   ];
   let device: DeviceProfile | null = null;
   const sources: LayeredDevice["sources"] = {};

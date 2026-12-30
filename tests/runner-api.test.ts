@@ -4,12 +4,7 @@ import app from "../apps/api/src/index";
 import { sha256Hex } from "../apps/api/src/util";
 import { testD1 } from "./helpers/d1";
 import { fakeGithub } from "./helpers/fake-github";
-import {
-  defaultWorkflowSpec,
-  insertStep,
-  renderWorkflow,
-  WORKFLOW_YAML,
-} from "../packages/shared/src/workflow";
+import { defaultWorkflowSpec, insertStep, renderWorkflow } from "../packages/shared/src/workflow";
 import type { Env } from "../apps/api/src/env";
 
 const LEGACY_WORKFLOW = `name: simbox
@@ -55,7 +50,7 @@ async function setup() {
     passThroughOnException() {},
   } as unknown as ExecutionContext;
   const github = fakeGithub({ fullName: "owner/test", repoId: 1 });
-  github.state.files.set("main", WORKFLOW_YAML);
+  github.state.files.set("main", renderWorkflow(defaultWorkflowSpec()));
   const original = globalThis.fetch;
   globalThis.fetch = github.fetch as typeof fetch;
 
@@ -439,7 +434,7 @@ test("legacy workflows run one platform at a time and repair upgrades them", asy
     const before = t.runRow(ios.body.runId);
     const repaired = await t.user("/v1/repo/repair", {});
     expect(repaired.body.repo).toMatchObject({ state: "ok", workflowVersion: 2 });
-    expect(t.github.state.files.get("main")).toBe(WORKFLOW_YAML);
+    expect(t.github.state.files.get("main")).toBe(renderWorkflow(defaultWorkflowSpec()));
     expect(t.github.state.secrets.size).toBe(0);
     expect(before.id).toBe(ios.body.runId);
     expect((await t.user("/v1/runners/doctor")).body.checks.every((c: any) => c.ok)).toBe(true);

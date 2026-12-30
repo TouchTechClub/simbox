@@ -21,7 +21,7 @@ import {
 import { hostMismatch, hostPlatform } from "../packages/agent/src/platform.js";
 import { SOCKET_BUFFER_SYSCTLS, socketBufferRaises } from "../packages/agent/src/provision.js";
 import { androidSystemImage, androidDirectories } from "../packages/agent/src/android.js";
-import { WORKFLOW_YAML } from "../packages/shared/src/workflow.js";
+import { defaultWorkflowSpec, renderWorkflow } from "../packages/shared/src/workflow.js";
 import { dispatchWorkflow } from "../apps/api/src/github.js";
 
 test("a run prepares its own platform and fails on a host that cannot run it", () => {
@@ -37,12 +37,13 @@ test("a run prepares its own platform and fails on a host that cannot run it", (
 test("Android uses the host ABI and platform-aware workflow selects runner label arrays", () => {
   expect(androidSystemImage("x64")).toBe("system-images;android-35;google_apis;x86_64");
   expect(androidSystemImage("arm64")).toBe("system-images;android-35;google_apis;arm64-v8a");
-  expect(WORKFLOW_YAML).toContain("options: [ios, android]");
-  expect(WORKFLOW_YAML).toContain(
+  const workflow = renderWorkflow(defaultWorkflowSpec());
+  expect(workflow).toContain("options: [ios, android]");
+  expect(workflow).toContain(
     "inputs.platform == 'android' && '[\"ubuntu-latest\"]' || '[\"macos-latest\"]'",
   );
-  expect(WORKFLOW_YAML).toContain("fromJSON(inputs.runner_labels");
-  expect(WORKFLOW_YAML).toContain("platform: ${{ inputs.platform }}");
+  expect(workflow).toContain("fromJSON(inputs.runner_labels");
+  expect(workflow).toContain("platform: ${{ inputs.platform }}");
 });
 
 test("AVD creation and discovery share explicit directories across SDK generations", () => {

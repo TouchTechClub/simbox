@@ -294,15 +294,6 @@ export function moveStep(spec: WorkflowSpec, id: string, position: StepPosition)
   return insertStep(without, step, position);
 }
 
-export function replaceStep(spec: WorkflowSpec, id: string, step: UserStep): WorkflowSpec {
-  const index = indexOf(spec, id);
-  if (isLockedStep(spec.steps[index]!)) fail(`"${id}" is a locked Simbox step.`);
-  return validateWorkflowSpec({
-    ...spec,
-    steps: spec.steps.map((current, i) => (i === index ? step : current)),
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
@@ -415,9 +406,6 @@ export function renderWorkflow(spec: WorkflowSpec): string {
   );
   return `${[...header, ...steps].join("\n")}\n`;
 }
-
-/** The canonical workflow with no custom steps. */
-export const WORKFLOW_YAML = renderWorkflow(defaultWorkflowSpec());
 
 /** Schema version a committed workflow declares; 1 for files from before the marker. */
 export function workflowVersion(yaml: string): number {

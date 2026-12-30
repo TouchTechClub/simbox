@@ -22,6 +22,8 @@ import { user } from "./auth";
  * SQL (migrations/0001+0003). Timestamps are unix SECONDS as integers (not
  * timestamp_ms) — the API does `created_at * 1000` when emitting contracts.
  */
+
+/** No longer read or written; dropping the table needs a migration. */
 export const installations = sqliteTable("installations", {
   installation_id: integer("installation_id").primaryKey(),
   account_login: text("account_login"),

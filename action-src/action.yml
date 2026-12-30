@@ -39,7 +39,7 @@ inputs:
       release this action.yml was rendered for; its sha256 is pinned below, so
       another tag only works with a matching action.yml.
     required: false
-    default: "v0.6.7"
+    default: "v0.6.9"
 runs:
   using: composite
   steps:
@@ -87,8 +87,8 @@ runs:
           fi
         fi
         case "$(uname -s)-$(uname -m)" in
-          Darwin-arm64) TARBALL=simbox-agent-darwin-arm64.tar.gz; SHA=843b7a966398bcb5246a8ffd32ffb5253e56b230b4765a8da8d22e775caa211e ;;
-          Linux-x86_64) TARBALL=simbox-agent-linux-amd64.tar.gz; SHA=0baea89a3dc610e900e594dd96bcdfe7aeb1949bdd9f5bf608e8ed0944c31b53 ;;
+          Darwin-arm64) TARBALL=simbox-agent-darwin-arm64.tar.gz; SHA=bfc323c32e5e33c78fe4993285b1e319e0f97e2c47ea888cf45bccdcbd2026b6 ;;
+          Linux-x86_64) TARBALL=simbox-agent-linux-amd64.tar.gz; SHA=2cb8f76912c125e1cd66899e717e3352828ce1af5f54556b4d32e78acbc3526f ;;
           *) echo "Unsupported Simbox runner OS/architecture" >&2; exit 1 ;;
         esac
         [[ "$SIMBOX_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid version '$SIMBOX_VERSION'" >&2; exit 1; }

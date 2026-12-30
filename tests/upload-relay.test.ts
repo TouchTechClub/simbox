@@ -62,7 +62,7 @@ async function upload(baseUrl: string, file: Buffer): Promise<number> {
   });
   const ticket = (await asked.json()) as { upload: { url: string } };
   expect(ticket.upload.url.startsWith(baseUrl)).toBe(true);
-  for (let offset = 0; ; ) {
+  for (let offset = 0; ;) {
     const answer = await put(ticket.upload.url, file, offset);
     if (answer.statusCode !== 308) return answer.statusCode!;
     const next = Number(answer.headers["x-upload-offset"]);

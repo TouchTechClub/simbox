@@ -34,7 +34,7 @@ interface Prepared {
 /** A fake SDK whose tools record their arguments. Simlock creates and boots the AVD. */
 async function prepare(
   selector: DeviceProfile | null,
-  options: { deviceList?: string; installFails?: boolean } = {},
+  options: { deviceList?: string; installFails?: boolean; libpulse?: boolean } = {},
 ): Promise<Prepared> {
   const dir = await mkdtemp(join(tmpdir(), "simbox-android-test-"));
   const keys = [
@@ -46,11 +46,13 @@ async function prepare(
     "SDK_LOG",
     "SDK_LISTING",
     "SDK_FAIL",
+    "PATH",
+    "LIBPULSE",
   ];
   const original = Object.fromEntries(keys.map((key) => [key, Bun.env[key]]));
   try {
     const sdk = join(dir, "sdk");
-    for (const folder of ["cmdline-tools/latest/bin", "emulator", "platform-tools"])
+    for (const folder of ["cmdline-tools/latest/bin", "emulator", "platform-tools", "host"])
       await mkdir(join(sdk, folder), { recursive: true });
     const deviceList = options.deviceList ?? "pixel_6\\npixel_8\\n7.6in Foldable\\ntv_1080p";
     const tools: Record<string, string> = {
@@ -58,13 +60,20 @@ async function prepare(
         const fs = require('node:fs'); const args = process.argv.slice(2);
         fs.appendFileSync(process.env.SDK_LOG, JSON.stringify(args) + '\\n');
         if (args.includes('--list')) process.stdout.write(fs.readFileSync(process.env.SDK_LISTING, 'utf8'));
-        else if (!args.includes('--licenses') && process.env.SDK_FAIL) process.exit(3);
+        else if (process.env.SDK_FAIL) process.exit(3);
       `,
       "cmdline-tools/latest/bin/avdmanager": `
         if (process.argv[2] === 'list') { console.log('${deviceList}'); process.exit(0); }
         process.exit(1);
       `,
       "emulator/emulator": `process.exit(0);`,
+      // First on PATH, so provisioning never touches the machine running the tests.
+      "host/ldconfig": `console.log(process.env.LIBPULSE ?? '');`,
+      "host/sudo": `
+        const args = process.argv.slice(2);
+        require('node:fs').appendFileSync(process.env.SDK_LOG, JSON.stringify(args) + '\\n');
+        if (args.includes('install') && process.env.SDK_FAIL) { console.error('no sudo'); process.exit(1); }
+      `,
     };
     for (const [path, source] of Object.entries(tools)) {
       await Bun.write(join(sdk, path), `#!/usr/bin/env node\n${source}\n`);
@@ -74,6 +83,9 @@ async function prepare(
     Bun.env.SDK_LOG = join(dir, "sdk-log");
     Bun.env.SDK_LISTING = join(dir, "listing");
     Bun.env.ANDROID_HOME = sdk;
+    Bun.env.PATH = `${join(sdk, "host")}:${original.PATH}`;
+    if (options.libpulse === false) delete Bun.env.LIBPULSE;
+    else Bun.env.LIBPULSE = "libpulse.so.0 (libc6,x86-64)";
     Bun.env.ANDROID_USER_HOME = join(dir, "android-user");
     Bun.env.ANDROID_AVD_HOME = join(dir, "avds");
     if (options.installFails) Bun.env.SDK_FAIL = "1";
@@ -106,6 +118,14 @@ test("defaults install pixel_8 on the pinned API without listing the SDK reposit
     "emulator",
     "platforms;android-35",
     "system-images;android-35;google_apis;x86_64",
+  ]);
+}, 15_000);
+
+test("libpulse is installed only when the runner lacks it", async () => {
+  const installs = (calls: string[][]) => calls.filter((args) => args.includes("libpulse0"));
+  expect(installs((await prepare(null)).sdkCalls)).toEqual([]);
+  expect(installs((await prepare(null, { libpulse: false })).sdkCalls)).toEqual([
+    ["-n", "apt-get", "install", "-y", "-qq", "libpulse0"],
   ]);
 }, 15_000);
 

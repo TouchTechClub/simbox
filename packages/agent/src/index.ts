@@ -305,6 +305,23 @@ async function requestTunnel(): Promise<RunTunnelResponse> {
   throw new Error(`the API did not provision this run's tunnel: ${message(lastErr)}`);
 }
 
+/**
+ * The tunnel and its DNS record, ready before anything uses them. Nothing is
+ * reachable until cloudflared connects and nobody learns the URL until
+ * register, so this can run while the device warms up.
+ */
+async function prepareTunnel() {
+  const named = await requestTunnel();
+  return { named, dns: await waitForTunnelDns(named) };
+}
+
+/**
+ * Never hand out a hostname before its DNS record is served: an early lookup
+ * caches NXDOMAIN on the client's resolver for half an hour.
+ */
+const waitForTunnelDns = (named: RunTunnelResponse) =>
+  waitForAuthoritativeDns(new URL(named.tunnelUrl).hostname);
+
 /** Throws on failure, except a run that is already over, which exits cleanly. */
 async function register(): Promise<void> {
   const body: RunRegisterRequest = {
@@ -674,6 +691,11 @@ async function main(): Promise<void> {
       `${state.runId ? `, simbox run ${state.runId}` : ""}${stage.staged ? ", staged" : ""}, api ${state.apiUrl}`,
   );
 
+  // Downloads depend on nothing below, so they start now; step 4 waits for them
+  // and reports a failure (the empty catch only keeps it from going unhandled).
+  const downloads = Promise.all([installSimlock(), installCloudflared()]);
+  downloads.catch(() => {});
+
   // 2. What to prepare. The API's platform wins; a host that cannot run it
   // fails here rather than serving the wrong thing.
   const config = await requestRunConfig();
@@ -711,10 +733,9 @@ async function main(): Promise<void> {
   }
 
   // 4. Provision: SDK packages, Simlock + agent-device, cloudflared.
-  const [, bins, cloudflaredBin] = await Promise.all([
+  const [[bins, cloudflaredBin]] = await Promise.all([
+    downloads,
     adapter.prepare(choice),
-    installSimlock(),
-    installCloudflared(),
     raiseSocketBuffers(),
   ]);
   state.cloudflaredBin = cloudflaredBin;
@@ -737,6 +758,12 @@ async function main(): Promise<void> {
   });
   await simlock.start();
   info("Simlock daemon started on 127.0.0.1:4701");
+
+  // A failure here is not final: step 9 asks again.
+  const earlyTunnel = prepareTunnel().catch((err) => {
+    warn(`tunnel not prepared early: ${message(err).slice(0, 200)}`);
+    return null;
+  });
 
   // 6. Warm the device (and on iOS build XCTest) before anyone can reach it:
   // a client's first call then never waits on a cold boot.
@@ -773,10 +800,13 @@ async function main(): Promise<void> {
   }
 
   // 9. The run's named tunnel to Simlock.
-  state.named = await requestTunnel().catch((err) => {
-    error(message(err).slice(0, 500));
-    return shutdown(message(err).slice(0, 200), 1);
-  });
+  const early = await earlyTunnel;
+  state.named =
+    early?.named ??
+    (await requestTunnel().catch((err) => {
+      error(message(err).slice(0, 500));
+      return shutdown(message(err).slice(0, 200), 1);
+    }));
   state.tunnelUrl = state.named.tunnelUrl;
   const tunnel = spawnTunnel(state.named);
   state.tunnel = tunnel.child;
@@ -786,9 +816,7 @@ async function main(): Promise<void> {
     error(`tunnel never came up: ${String(err).slice(0, 300)}`);
     await shutdown("tunnel never came up", 1);
   }
-  // Never hand out a hostname before its DNS record is served: an early
-  // lookup caches NXDOMAIN on the client's resolver for half an hour.
-  const dns = await waitForAuthoritativeDns(new URL(state.tunnelUrl).hostname);
+  const dns = early?.dns === "served" ? early.dns : await waitForTunnelDns(state.named);
   if (dns === "missing") warn("tunnel DNS not visible on its nameservers yet; registering anyway");
   else if (dns === "unverified")
     info("tunnel DNS not verified (no dig or nameservers); registering anyway");

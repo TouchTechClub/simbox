@@ -66,30 +66,27 @@ async function globalBin(name: string, prefix: string): Promise<string> {
  * breaks the iOS stream and input; restore it.
  */
 export async function installSimlock(): Promise<SimlockBins> {
-  startGroup("Install Simlock and agent-device");
-  try {
-    const specs = [`simlock@${PINS.simlock}`, `agent-device@${PINS.agentDevice}`];
-    info(`npm i -g ${specs.join(" ")}`);
-    const res = await run(["npm", "i", "-g", ...specs], { timeoutMs: 300_000 });
-    for (const line of `${res.stdout}\n${res.stderr}`.split("\n"))
-      if (line.trim()) relay("npm", line);
-    if (res.code !== 0) throw new Error(`npm i -g ${specs.join(" ")} exited ${res.code}`);
-    const prefix = (await run(["npm", "prefix", "-g"])).stdout.trim();
-    const root = (await run(["npm", "root", "-g"])).stdout.trim();
-    await patchSimlock(join(root, "simlock", "dist"));
-    const helpers = join(root, "simlock", "dist", "bin");
-    for (const name of await readdir(helpers).catch(() => [] as string[]))
-      await chmod(join(helpers, name), 0o755).catch(() => {});
-    const bins = {
-      simlock: await globalBin("simlock", prefix),
-      agentDevice: await globalBin("agent-device", prefix),
-      agentDeviceRoot: join(root, "agent-device"),
-    };
-    info(`simlock at ${bins.simlock}; agent-device at ${bins.agentDevice}`);
-    return bins;
-  } finally {
-    endGroup();
-  }
+  const specs = [`simlock@${PINS.simlock}`, `agent-device@${PINS.agentDevice}`];
+  info(`npm i -g ${specs.join(" ")}`);
+  const res = await run(["npm", "i", "-g", ...specs], { timeoutMs: 300_000 });
+  startGroup("npm output");
+  for (const line of `${res.stdout}\n${res.stderr}`.split("\n"))
+    if (line.trim()) relay("npm", line);
+  endGroup();
+  if (res.code !== 0) throw new Error(`npm i -g ${specs.join(" ")} exited ${res.code}`);
+  const prefix = (await run(["npm", "prefix", "-g"])).stdout.trim();
+  const root = (await run(["npm", "root", "-g"])).stdout.trim();
+  await patchSimlock(join(root, "simlock", "dist"));
+  const helpers = join(root, "simlock", "dist", "bin");
+  for (const name of await readdir(helpers).catch(() => [] as string[]))
+    await chmod(join(helpers, name), 0o755).catch(() => {});
+  const bins = {
+    simlock: await globalBin("simlock", prefix),
+    agentDevice: await globalBin("agent-device", prefix),
+    agentDeviceRoot: join(root, "agent-device"),
+  };
+  info(`simlock at ${bins.simlock}; agent-device at ${bins.agentDevice}`);
+  return bins;
 }
 
 /** Names the keep file for the patched Simlock daemon (see SIMLOCK_PATCHES). */

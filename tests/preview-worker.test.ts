@@ -1,21 +1,9 @@
 import { expect, test } from "bun:test";
-import { Miniflare } from "miniflare";
 
 /** Newest date this miniflare supports. From 2026-03-17 on, binary messages default to Blob. */
 const COMPATIBILITY_DATE = "2026-08-06";
 
-test("the Workers runtime relays a device's binary messages to the panel", async () => {
-  const build = await Bun.build({
-    entrypoints: [new URL("../apps/api/src/preview-ticket.ts", import.meta.url).pathname],
-    format: "esm",
-  });
-  const mf = new Miniflare({
-    compatibilityDate: COMPATIBILITY_DATE,
-    modules: [
-      {
-        type: "ESModule",
-        path: "worker.js",
-        contents: `import { bridgePreviewSockets } from "./bridge.js";
+const WORKER = `import { bridgePreviewSockets } from "./bridge.js";
 export default { fetch() {
   const [client, server] = Object.values(new WebSocketPair());
   const [upstream, device] = Object.values(new WebSocketPair());
@@ -24,31 +12,48 @@ export default { fetch() {
   device.send(new Uint8Array([0x83]));
   device.send(new Uint8Array([0x82, 7]));
   return new Response(null, { status: 101, webSocket: client });
-} };`,
-      },
-      { type: "ESModule", path: "bridge.js", contents: await build.outputs[0]!.text() },
-    ],
+} };`;
+
+/** Miniflare's WebSockets hang under Bun 1.3, so Node drives it. Prints what the panel receives. */
+const DRIVER = `
+const { Miniflare } = require("miniflare");
+const { bridge, worker, date } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+(async () => {
+  const mf = new Miniflare({ compatibilityDate: date, modules: [
+    { type: "ESModule", path: "worker.js", contents: worker },
+    { type: "ESModule", path: "bridge.js", contents: bridge },
+  ] });
+  const { webSocket } = await mf.dispatchFetch("http://localhost/", { headers: { upgrade: "websocket" } });
+  const received = [];
+  await new Promise((resolve) => {
+    setTimeout(resolve, 3000);
+    webSocket.addEventListener("message", ({ data }) => {
+      received.push(typeof data === "string" ? JSON.parse(data) : [...new Uint8Array(data)]);
+      if (received.length === 2) resolve();
+    });
+    webSocket.accept();
   });
-  try {
-    const response = await mf.dispatchFetch("http://localhost/", {
-      headers: { upgrade: "websocket" },
-    });
-    const socket = response.webSocket!;
-    const received: unknown[] = [];
-    const both = new Promise<void>((resolve) => {
-      socket.addEventListener("message", (event) => {
-        received.push(
-          typeof event.data === "string"
-            ? JSON.parse(event.data)
-            : [...new Uint8Array(event.data as ArrayBuffer)],
-        );
-        if (received.length === 2) resolve();
-      });
-    });
-    socket.accept();
-    await Promise.race([both, Bun.sleep(3_000)]);
-    expect(received).toEqual([{ type: "ready", control: true }, [0x82, 7]]);
-  } finally {
-    await mf.dispose();
-  }
+  await mf.dispose();
+  process.stdout.write(JSON.stringify(received), () => process.exit(0));
+})();`;
+
+test("the Workers runtime relays a device's binary messages to the panel", async () => {
+  const build = await Bun.build({
+    entrypoints: [new URL("../apps/api/src/preview-ticket.ts", import.meta.url).pathname],
+    format: "esm",
+  });
+  const input = {
+    bridge: await build.outputs[0]!.text(),
+    worker: WORKER,
+    date: COMPATIBILITY_DATE,
+  };
+  const node = Bun.spawn(["node", "-e", DRIVER], {
+    cwd: new URL("..", import.meta.url).pathname,
+    stdin: new Blob([JSON.stringify(input)]),
+    stderr: "inherit",
+  });
+  expect(JSON.parse(await new Response(node.stdout).text())).toEqual([
+    { type: "ready", control: true },
+    [0x82, 7],
+  ]);
 }, 15_000);

@@ -38,17 +38,19 @@ const { bridge, worker, date } = JSON.parse(require("node:fs").readFileSync(0, "
 })();`;
 
 test("the Workers runtime relays a device's binary messages to the panel", async () => {
-  const build = await Bun.build({
-    entrypoints: [new URL("../apps/api/src/preview-ticket.ts", import.meta.url).pathname],
-    format: "esm",
-  });
+  // A separate process: Bun.build in here breaks module resolution for later tests on Bun 1.3.
+  const root = new URL("..", import.meta.url).pathname;
+  const build = Bun.spawn(
+    [process.execPath, "build", "apps/api/src/preview-ticket.ts", "--format=esm"],
+    { cwd: root, stderr: "inherit" },
+  );
   const input = {
-    bridge: await build.outputs[0]!.text(),
+    bridge: await new Response(build.stdout).text(),
     worker: WORKER,
     date: COMPATIBILITY_DATE,
   };
   const node = Bun.spawn(["node", "-e", DRIVER], {
-    cwd: new URL("..", import.meta.url).pathname,
+    cwd: root,
     stdin: new Blob([JSON.stringify(input)]),
     stderr: "inherit",
   });

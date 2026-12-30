@@ -285,16 +285,14 @@ export async function cmdWorkflowEdit(
       d.log("No changes.");
       return;
     }
-    let next: WorkflowSpec;
     try {
-      next = parseSpecText(text, "The edited workflow");
+      await save(parseSpecText(text, "The edited workflow"), d, opts.json);
     } catch (err) {
       keep = true;
       throw new CliError(
-        `${(err as Error).message}\nYour edit is kept at ${file}; fix it and run \`simbox workflow apply ${file}\`.`,
+        `${(err as Error).message}\nYour edit is kept at ${file}; once that is fixed, run \`simbox workflow apply ${file}\`.`,
       );
     }
-    await save(next, d, opts.json);
   } finally {
     if (!keep) rmSync(dir, { recursive: true, force: true });
   }

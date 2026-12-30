@@ -1,6 +1,6 @@
 import type { DevicePlatform, PublicRun, RunSummary } from "@simbox/shared";
 import { PLATFORMS } from "@simbox/shared";
-import { activeRuns, CliError, runHistory, USER_AGENT } from "./client.js";
+import { activeRuns, CliError, runHistory, steadyPoll, USER_AGENT } from "./client.js";
 import { daemonBaseUrl, type ConnectInfo } from "./connect.js";
 import { clearCachedRun, readCachedRun, writeCachedRun } from "./run-cache.js";
 import { sleep } from "./util.js";
@@ -155,8 +155,15 @@ export async function waitForRun(
   const deps = withDefaults(options.deps);
   const deadline = Date.now() + options.timeoutMs;
   let last: PublicRun | null = null;
+  const poll = steadyPoll(deps.activeRuns);
   while (true) {
-    const run = (await deps.activeRuns()).find((candidate) => candidate.id === runId);
+    const active = await poll();
+    if (!active) {
+      if (Date.now() >= deadline) break;
+      await deps.pause(POLL_MS);
+      continue;
+    }
+    const run = active.find((candidate) => candidate.id === runId);
     if (!run) {
       const past = (await deps.history()).find((candidate) => candidate.id === runId);
       const name = past ? PLATFORM_NAMES[past.platform] : "The";

@@ -98,5 +98,5 @@ navigation; old refs may be invalid.
 - `simbox exec close --platform <p>` releases the lease and erases the
   device; close only when done with its state. Use
   `simbox stop --platform <p>` when finished with a run you own; `--all` stops
-  both, so do not use it while another agent uses the other platform. A screenshot
+  every active run, including other agents' runs, so never use it when others may be running. A screenshot
   alone does not establish that pairing, orchestration, or a full flow passed.

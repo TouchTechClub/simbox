@@ -182,6 +182,27 @@ test("edit round-trips a private temp file, re-validates, and keeps a broken edi
   expect(mode).toBe(0o600);
   expect(api.ids()).toEqual(["prepare", "start", "seed", "serve"]);
 
+  // A save the API refuses keeps the edit too.
+  let unsaved = "";
+  await expect(
+    cmdWorkflowEdit(
+      {},
+      {
+        ...api.deps,
+        put: async () => {
+          throw new Error("Could not reach the API");
+        },
+        openEditor: (file) => {
+          unsaved = file;
+          const spec = JSON.parse(readFileSync(file, "utf8"));
+          spec.steps.splice(2, 0, { id: "extra", name: "Extra", run: "./extra.sh" });
+          writeFileSync(file, JSON.stringify(spec));
+        },
+      },
+    ),
+  ).rejects.toThrow(`simbox workflow apply ${unsaved}`);
+  expect(readFileSync(unsaved, "utf8")).toContain("extra.sh");
+
   let kept = "";
   await expect(
     cmdWorkflowEdit(

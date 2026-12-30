@@ -22,7 +22,13 @@ import {
   simRequest,
   simTimeoutMessage,
 } from "../apps/cli/src/commands.js";
-import { api, ApiRequestError, friendlyError } from "../apps/cli/src/client.js";
+import {
+  api,
+  ApiRequestError,
+  friendlyError,
+  steadyPoll,
+  UnreachableError,
+} from "../apps/cli/src/client.js";
 
 const info = {
   runId: "run-1",
@@ -242,6 +248,36 @@ describe("waiting for a run", () => {
     expect(states).toEqual(["booting", "booting", "live"]);
   });
 
+  test("rides out a brief API outage, but not a long one or a real refusal", async () => {
+    let polls = 0;
+    const flaky = fakes({
+      active: () => {
+        if (++polls === 2) throw new UnreachableError("no answer");
+        if (polls === 3) throw new ApiRequestError(502, "http_502", "Bad gateway");
+        return [run("android", polls < 4 ? { state: "booting", tunnelUrl: null } : {})];
+      },
+    });
+    expect((await wait(flaky.deps)).run.state).toBe("live");
+
+    let clock = 0;
+    const down = steadyPoll(
+      async () => {
+        throw new UnreachableError("still down");
+      },
+      () => clock,
+    );
+    expect(await down()).toBeNull();
+    clock = 119_000;
+    expect(await down()).toBeNull();
+    clock = 120_000;
+    await expect(down()).rejects.toThrow("still down");
+
+    const refused = steadyPoll(async () => {
+      throw new ApiRequestError(401, "unauthorized", "Run `simbox login`.");
+    });
+    await expect(refused()).rejects.toThrow("simbox login");
+  });
+
   test("fails fast with the run's endReason when it ends during startup", async () => {
     const ended = fakes({
       active: [run("ios")],
@@ -318,6 +354,24 @@ describe("API client", () => {
       await expect(api("/v1/runs/active", { auth: false, timeoutMs: 20 })).rejects.toThrow(
         "did not answer within",
       );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  test("a 403 shows the API's reason; only a 401 asks to log in again", async () => {
+    const original = globalThis.fetch;
+    const answer = (status: number) => {
+      globalThis.fetch = (async () =>
+        Response.json(
+          { error: "repo_forbidden", message: "You need push access to o/r." },
+          { status },
+        )) as unknown as typeof fetch;
+      return api("/v1/workflow", { auth: false });
+    };
+    try {
+      await expect(answer(403)).rejects.toThrow("You need push access to o/r.");
+      await expect(answer(401)).rejects.toThrow("simbox login");
     } finally {
       globalThis.fetch = original;
     }

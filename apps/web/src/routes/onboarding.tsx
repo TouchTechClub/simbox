@@ -81,8 +81,6 @@ function InstallAndPick({ onPicked }: { onPicked: () => void }) {
       await api.connectRepo({
         repo_id: repo.repoId,
         full_name: repo.fullName,
-        private: repo.private,
-        default_branch: repo.defaultBranch,
         installation_id: repo.installationId,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.repoStatus });

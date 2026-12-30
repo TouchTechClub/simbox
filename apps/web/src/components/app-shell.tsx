@@ -22,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Kbd } from "@/components/ui/kbd";
 import {
   Sidebar,
   SidebarContent,
@@ -220,13 +219,6 @@ export function AppShell({ crumb, children }: { crumb: string; children: ReactNo
             >
               Runners
             </Link>
-            <div
-              aria-hidden="true"
-              className="hidden items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-1 sm:flex"
-            >
-              <Kbd>⌘</Kbd>
-              <Kbd>K</Kbd>
-            </div>
             <ThemeToggle />
           </div>
         </header>

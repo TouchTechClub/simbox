@@ -24,9 +24,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-expo-device-hub runtime backend
-
-expo-device-hub is MIT-licensed and includes its own licenses/notices for the
-vendored serve-sim and serve-emu tools. The pinned package is installed with
-those notices intact into the runner's temporary directory.

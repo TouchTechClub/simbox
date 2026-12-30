@@ -60,7 +60,6 @@ function DevicePage() {
       claimed.current = true;
       claim.mutate(user_code);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user_code]);
 
   return (

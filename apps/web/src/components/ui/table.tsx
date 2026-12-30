@@ -46,8 +46,4 @@ function TableCell({ className, ...props }: ComponentProps<"td">) {
   return <td className={cn("p-3 align-middle", className)} {...props} />;
 }
 
-function TableCaption({ className, ...props }: ComponentProps<"caption">) {
-  return <caption className={cn("mt-4 text-sm text-muted-foreground", className)} {...props} />;
-}
-
-export { Table, TableHeader, TableBody, TableCaption, TableCell, TableHead, TableRow };
+export { Table, TableHeader, TableBody, TableCell, TableHead, TableRow };

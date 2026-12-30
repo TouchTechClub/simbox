@@ -46,7 +46,7 @@ const NAMES = ["window", "VideoDecoder", "EncodedVideoChunk", "WebSocket", "fetc
 /** Browser globals for one stream; `body` is the lease's stream response. */
 async function withStream(
   platform: "ios" | "android",
-  body: number[],
+  body: number[] | (() => ReadableStream),
   run: (state: {
     decoded: any[];
     sent: string[];
@@ -107,7 +107,7 @@ async function withStream(
     };
     globals.fetch = async (url: string) => {
       state.fetches.push(url);
-      return new Response(new Uint8Array(body));
+      return new Response(typeof body === "function" ? body() : new Uint8Array(body));
     };
     stream = startDeviceStream({
       runId: "test",
@@ -127,6 +127,7 @@ async function withStream(
       },
       input() {},
       frame() {},
+      silenceMs: 200,
     });
     await Bun.sleep(1);
     state.socket.onopen();
@@ -165,5 +166,27 @@ test("an ended lease stops the preview instead of reconnecting", async () => {
     expect(states.at(-1)).toContain("lease ended");
     await Bun.sleep(1100);
     expect(fetches).toHaveLength(1);
+  });
+});
+
+test("a stream that goes silent reconnects; one that keeps talking does not", async () => {
+  const alive = new Uint8Array(frame(6, []));
+  const talking = () => {
+    let timer: ReturnType<typeof setInterval>;
+    return new ReadableStream({
+      start: (controller) => {
+        timer = setInterval(() => controller.enqueue(alive), 50);
+      },
+      cancel: () => clearInterval(timer),
+    });
+  };
+  await withStream("android", talking, async ({ states }) => {
+    await Bun.sleep(500);
+    expect(states).toEqual(["Connecting live video…"]);
+  });
+  const silent = () => new ReadableStream({ start: (controller) => controller.enqueue(alive) });
+  await withStream("ios", silent, async ({ states }) => {
+    await Bun.sleep(500);
+    expect(states.at(-1)).toBe("Video stopped arriving; reconnecting…");
   });
 });

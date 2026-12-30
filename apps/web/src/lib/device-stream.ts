@@ -8,6 +8,12 @@ export type StreamStatus = "connecting" | "live" | "error";
 const TAG = { avcc: 1, key: 2, delta: 3, seed: 4, ended: 7 } as const;
 
 /**
+ * Simlock ends a capture that is silent for 30s, and keeps a still screen's
+ * stream talking, so a longer silence means the connection died unannounced.
+ */
+const SILENCE_MS = 35_000;
+
+/**
  * One device/mode per lifecycle. Video is the lease's Simlock stream (HTTP,
  * both platforms); the socket carries input and screen config. Reconnect
  * only transport; never replay input.
@@ -20,6 +26,7 @@ export function startDeviceStream(options: {
   status: (status: StreamStatus, detail: string) => void;
   input: (ready: boolean) => void;
   frame: () => void;
+  silenceMs?: number;
 }) {
   let stopped = false;
   let socket: WebSocket | null = null;
@@ -64,8 +71,8 @@ export function startDeviceStream(options: {
   function markFrame() {
     clearTimeout(frameTimer);
     // Capture is change-driven: an unchanged screen can legitimately produce
-    // no frames. Transport close, stream end and decode errors detect
-    // disconnection; an inter-frame deadline would disable idle controls.
+    // no frames. Transport close, stream end, decode errors and silence on the
+    // stream (SILENCE_MS) detect disconnection, never the time between frames.
     failures = 0;
     if (Date.now() - lastUiFrame >= 1000) {
       lastUiFrame = Date.now();
@@ -163,6 +170,7 @@ export function startDeviceStream(options: {
     const abort = new AbortController();
     videoAbort = abort;
     const current = () => !stopped && videoAbort === abort;
+    let silence: ReturnType<typeof setTimeout> | undefined;
     try {
       const response = await fetch(
         `${API_URL}/v1/runs/${options.runId}/preview/video?device=${encodeURIComponent(options.device.id)}`,
@@ -177,7 +185,11 @@ export function startDeviceStream(options: {
       const reader = response.body.getReader();
       const frames = new AvccFrames();
       while (current()) {
+        silence = setTimeout(() => {
+          if (current()) reconnect("Video stopped arriving; reconnecting…");
+        }, options.silenceMs ?? SILENCE_MS);
         const chunk = await reader.read();
+        clearTimeout(silence);
         if (chunk.done) break;
         for (const frame of frames.push(chunk.value)) {
           if (frame.tag === TAG.avcc) {
@@ -204,6 +216,8 @@ export function startDeviceStream(options: {
       if (current()) reconnect("Video feed ended; reconnecting…");
     } catch (error) {
       if (current()) reconnect(error instanceof Error ? error.message : "Video disconnected");
+    } finally {
+      clearTimeout(silence);
     }
   }
   function reconnect(detail: string) {

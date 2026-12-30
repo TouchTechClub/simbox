@@ -169,8 +169,9 @@ async function runRemote(
   const relay = needsUploadRelay(args)
     ? await startUploadRelay(daemonBaseUrl(info.tunnelUrl))
     : undefined;
-  // The flag wins over the profile's URL, and every other command keeps using the tunnel.
-  if (relay) remote.splice(1, 0, "--daemon-base-url", relay.baseUrl);
+  // agent-device remembers the URL of the command that leased the device, which
+  // may be a relay that is gone, so every command names the URL to use.
+  remote.splice(1, 0, "--daemon-base-url", relay?.baseUrl ?? daemonBaseUrl(info.tunnelUrl));
   const code = await new Promise<number>((resolve, reject) => {
     const child = spawn(bin, remote, {
       stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",

@@ -298,6 +298,9 @@ test("exec routes by --platform or the only active run, never across platforms",
   expect(last.base).toBe(`${base()}/android/v1/agent-device`);
   expect(last.env).toBeNull();
   expect(last.args).toContain("simbox-android-run");
+  // agent-device would otherwise use the URL it saved when the device was leased,
+  // which is a closed upload relay after a large install.
+  expect(last.args.slice(0, 3)).toEqual(["snapshot", "--daemon-base-url", last.base]);
 
   expect((await simbox("exec", "open", "app", "--platform", "ios")).code).toBe(0);
   last = routed();

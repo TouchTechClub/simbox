@@ -70,7 +70,8 @@ export async function startUploadRelay(
   /** Point the upload ticket at this relay instead of the tunnel. */
   const preflight = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const asked = await readUpTo(req, Infinity);
-    const answer = await send(upstream, req, asked);
+    // The ticket is read here, so Cloudflare must not compress it.
+    const answer = await send(upstream, req, asked, { "accept-encoding": "identity" });
     let body: Buffer = await readUpTo(answer, Infinity);
     try {
       const ticket = JSON.parse(body.toString()) as { uploadId: string; upload: { url: string } };

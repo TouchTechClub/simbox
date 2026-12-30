@@ -5,6 +5,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { needsUploadRelay, startUploadRelay } from "../apps/cli/src/upload-relay.js";
 
 const closers: Array<() => void> = [];
@@ -28,7 +29,10 @@ async function tunnel(limit: number, failures: number[] = []) {
       if (req.url === "/v1/agent-device/upload/preflight") {
         size = (JSON.parse(body.toString()) as { sizeBytes: number }).sizeBytes;
         const url = `http://${req.headers.host}/v1/agent-device/upload/direct/u1`;
-        return res.end(JSON.stringify({ ok: true, uploadId: "u1", upload: { url, headers: {} } }));
+        const ticket = JSON.stringify({ ok: true, uploadId: "u1", upload: { url, headers: {} } });
+        // Cloudflare compresses for a client that allows it.
+        if (!/gzip/.test(String(req.headers["accept-encoding"]))) return res.end(ticket);
+        return res.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync(ticket));
       }
       if (req.url === "/v1/agent-device/upload/direct/u1") {
         bodies.push(body.length);

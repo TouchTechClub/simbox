@@ -197,7 +197,9 @@ bun run dev:web           # vite :5173, proxies /api/auth + /v1 → :8787
 ## 7. CI releases (tag → deploy everything)
 
 `.github/workflows/release.yml` — `git tag v0.2.0 && git push origin v0.2.0` runs:
-quality (typecheck+lint) → agent build + GH release `v0.2.0` (macos) → TouchTechClub/runner action.yml update + `v1` retag, and npm publish → alchemy deploy (last). The rolling `v1` release's tarballs are no longer overwritten.
+quality (typecheck, lint, tests) beside the macOS agent build → GH release `v0.2.0` and npm publish → TouchTechClub/runner action.yml update + `v1` retag → alchemy deploy → version bumps committed to main. The rolling `v1` release's tarballs are no longer overwritten.
+
+If a job fails, open the run and choose **Re-run failed jobs** (GitHub allows this for 30 days). Every step can run twice: a version already on npm is skipped. After 30 days, tag a new version instead. A version older than the latest one on npm is refused, so an old tag cannot roll production back.
 
 ### Release order
 

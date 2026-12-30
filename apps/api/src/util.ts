@@ -1,5 +1,5 @@
 import type { Context, Env as HonoEnv } from "hono";
-import type { AuthUser, RepoRow, RunRow } from "./db";
+import type { GithubUser, RepoRow, RunRow } from "./db";
 import type { ApiError, PublicRun, Repo, RunSummary, User } from "@simbox/shared";
 
 export function nowSeconds(): number {
@@ -77,7 +77,7 @@ export function apiError<E extends HonoEnv>(
 const toMs = (s: number) => s * 1000;
 const toMsOrNull = (s: number | null) => (s === null ? null : s * 1000);
 
-export function toPublicUser(user: AuthUser): User {
+export function toPublicUser(user: GithubUser): User {
   return {
     id: user.id,
     githubUserId: user.githubUserId ?? 0,

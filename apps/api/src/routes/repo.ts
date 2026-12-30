@@ -3,7 +3,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { createDb, schema } from "@simbox/db";
 import type { RepoStatusResponse } from "@simbox/shared";
 import type { AppContext } from "../middleware";
-import { requireUser } from "../middleware";
+import { githubUser, requireUser } from "../middleware";
 import { getRepoForUser, type RepoRow } from "../db";
 import { apiError, nowSeconds, randomTokenHex, sha256Hex, toPublicRepo } from "../util";
 import {
@@ -50,8 +50,25 @@ interface InstallationReposResponse {
   }>;
 }
 
+/** Every repository of an installation, up to 1,000. */
+async function installationRepos(
+  token: string,
+  installationId: number,
+): Promise<InstallationReposResponse["repositories"]> {
+  const repos: InstallationReposResponse["repositories"] = [];
+  for (let page = 1; page <= 10; page++) {
+    const { repositories } = await gh<InstallationReposResponse>(
+      token,
+      `/user/installations/${installationId}/repositories?per_page=100&page=${page}`,
+    );
+    repos.push(...repositories);
+    if (repositories.length < 100) break;
+  }
+  return repos;
+}
+
 repoRoutes.get("/v1/installations", async (c) => {
-  const user = c.get("user");
+  const user = await githubUser(c);
   if (!user.githubAccessToken) {
     return apiError(c, 400, "no_github_token", "Re-login required: missing GitHub token.");
   }
@@ -67,12 +84,12 @@ repoRoutes.get("/v1/installations", async (c) => {
     installation_id: number;
     account_login: string | null;
   }> = [];
-  for (const inst of installations.installations) {
-    const list = await gh<InstallationReposResponse>(
-      user.githubAccessToken,
-      `/user/installations/${inst.id}/repositories?per_page=100`,
-    );
-    for (const r of list.repositories) {
+  const token = user.githubAccessToken;
+  const lists = await Promise.all(
+    installations.installations.map((inst) => installationRepos(token, inst.id)),
+  );
+  for (const [i, inst] of installations.installations.entries()) {
+    for (const r of lists[i]!) {
       repos.push({
         repo_id: r.id,
         full_name: r.full_name,
@@ -109,7 +126,7 @@ interface InstallationRepo {
 }
 
 repoRoutes.post("/v1/repo/connect", async (c) => {
-  const user = c.get("user");
+  const user = await githubUser(c);
   const db = createDb(c.env);
   const body = await c.req.json<ConnectBody>().catch(() => null);
   if (

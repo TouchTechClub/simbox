@@ -5,19 +5,23 @@ import { and, desc, eq } from "drizzle-orm";
 const { account, repos, runs, installations } = schema;
 
 /**
- * The authenticated caller, normalized off the better-auth session `user`
- * plus their linked GitHub `account` row. `user.id` is better-auth's TEXT id;
- * `repos.user_id` / `runs.user_id` / `installations.user_id` all point at it.
+ * The authenticated caller, normalized off the better-auth session `user`.
+ * `user.id` is better-auth's TEXT id; `repos.user_id` / `runs.user_id` /
+ * `installations.user_id` all point at it.
  */
 export interface AuthUser {
   id: string;
-  githubUserId: number | null;
   login: string;
   avatarUrl: string | null;
-  /** OAuth access token from account.accessToken (providerId = 'github'). */
-  githubAccessToken: string | null;
   /** better-auth user.createdAt, epoch milliseconds. */
   createdAtMs: number;
+}
+
+/** The caller plus their linked GitHub `account` row; see `githubUser`. */
+export interface GithubUser extends AuthUser {
+  githubUserId: number | null;
+  /** OAuth access token from account.accessToken (providerId = 'github'). */
+  githubAccessToken: string | null;
 }
 
 /** Row shapes are inferred from the drizzle schema (app tables are snake_case). */

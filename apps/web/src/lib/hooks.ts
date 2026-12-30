@@ -20,11 +20,16 @@ export function useMe() {
   });
 }
 
-export function useInstallations(poll = false) {
+/**
+ * Polls until repositories show up. Each poll costs GitHub requests from the
+ * user's hourly allowance, so later changes are picked up on window focus.
+ */
+export function useInstallations() {
   return useQuery({
     queryKey: queryKeys.installations,
     queryFn: api.installations,
-    refetchInterval: poll ? 4_000 : false,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.length ? false : 4_000),
     retry: false,
   });
 }
@@ -33,7 +38,7 @@ export function useRepoStatus(poll = false) {
   return useQuery({
     queryKey: queryKeys.repoStatus,
     queryFn: api.repoStatus,
-    refetchInterval: poll ? 4_000 : false,
+    refetchInterval: (query) => (poll && query.state.data?.repo?.state !== "ok" ? 4_000 : false),
     retry: false,
   });
 }

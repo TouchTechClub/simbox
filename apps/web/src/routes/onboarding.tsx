@@ -62,9 +62,9 @@ function StepIndicator({ step }: { step: Step }) {
   );
 }
 
-/** Step 1+2: poll installations; once repos are reachable, show the picker. */
+/** Step 1+2: poll installations until repos are reachable, then show the picker. */
 function InstallAndPick({ onPicked }: { onPicked: () => void }) {
-  const installations = useInstallations(true); // poll every 4s
+  const installations = useInstallations();
   const repos = installations.data ?? [];
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);

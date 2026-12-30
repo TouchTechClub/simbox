@@ -12,12 +12,17 @@ import {
   type RunnerTarget,
 } from "@simbox/shared";
 import type { Env } from "./env";
-import { getRepoForUser } from "./db";
+import { getRepoForUser, type RepoRow } from "./db";
 
-export async function getRunnerSettings(db: Database, userId: string): Promise<RunnerSettings> {
+/** Pass `loaded` when the caller already has the user's repo row. */
+export async function getRunnerSettings(
+  db: Database,
+  userId: string,
+  loaded?: RepoRow,
+): Promise<RunnerSettings> {
   const [account, repo] = await Promise.all([
     db.select().from(schema.runnerSettings).where(eq(schema.runnerSettings.user_id, userId)).get(),
-    getRepoForUser(db, userId),
+    loaded ?? getRepoForUser(db, userId),
   ]);
   const defaults = account
     ? { ios: account.ios_runner, android: account.android_runner }

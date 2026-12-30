@@ -20,8 +20,7 @@ import { installationToken, readWorkflowFile } from "../github";
 import { repoSpec } from "../repo-workflow";
 
 export const runnerRoutes = new Hono<AppContext>();
-runnerRoutes.use("/v1/runners", requireUser);
-runnerRoutes.use("/v1/runners/*", requireUser);
+runnerRoutes.use("/v1/runners/*", requireUser); // also matches /v1/runners itself
 runnerRoutes.use("/v1/devices/*", requireUser);
 runnerRoutes.use("/v1/inventory", requireUser);
 

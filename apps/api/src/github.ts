@@ -160,7 +160,10 @@ interface PullResponse {
   number: number;
 }
 
-export type CommitResult = { kind: "committed" } | { kind: "pending_pr"; prUrl: string };
+export type CommitResult =
+  | { kind: "committed" }
+  /** `before`: the file on the default branch, or null when there is none. */
+  | { kind: "pending_pr"; prUrl: string; before: string | null };
 
 const SETUP_BRANCH = "simbox-setup";
 
@@ -208,7 +211,10 @@ export async function readWorkflowFile(
   fullName: string,
   branch: string,
 ): Promise<string | null> {
-  const file = await getWorkflowFile(token, fullName, branch);
+  return fileText(await getWorkflowFile(token, fullName, branch));
+}
+
+function fileText(file: ContentFile | null): string | null {
   if (!file) return null;
   return typeof file.content === "string" ? decodeContent(file.content) : "";
 }
@@ -226,7 +232,8 @@ export async function commitWorkflow(
   yaml: string,
 ): Promise<CommitResult> {
   const current = await getWorkflowFile(token, fullName, defaultBranch);
-  if (current?.content && decodeContent(current.content) === yaml) return { kind: "committed" };
+  const before = fileText(current);
+  if (before === yaml) return { kind: "committed" };
   try {
     await putWorkflowFile(token, fullName, defaultBranch, current?.sha ?? null, yaml);
     return { kind: "committed" };
@@ -261,7 +268,7 @@ export async function commitWorkflow(
         body: "Updates `.github/workflows/simbox.yml` so Simbox can run iOS/Android emulators on this repo's GitHub Actions minutes. Merge to finish setup.",
       },
     });
-    return { kind: "pending_pr", prUrl: pr.html_url };
+    return { kind: "pending_pr", prUrl: pr.html_url, before };
   } catch (e) {
     // 422: a PR from simbox-setup is already open; the push above updated it.
     if (!(e instanceof GithubApiError) || e.status !== 422) throw e;
@@ -271,7 +278,7 @@ export async function commitWorkflow(
       `/repos/${fullName}/pulls?state=open&head=${encodeURIComponent(`${owner}:${SETUP_BRANCH}`)}&per_page=1`,
     );
     if (!open[0]) throw e;
-    return { kind: "pending_pr", prUrl: open[0].html_url };
+    return { kind: "pending_pr", prUrl: open[0].html_url, before };
   }
 }
 

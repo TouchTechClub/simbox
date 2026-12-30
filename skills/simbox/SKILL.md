@@ -79,11 +79,12 @@ simbox exec screenshot /absolute/path/evidence.png --platform android
 simbox exec close --platform android       # release; Simlock wipes the device
 ```
 
-For iOS, open `com.apple.Preferences` first and install the simulator `.app`
-build, not a device IPA. A lease idle for 30 minutes expires and its device is
+For iOS, open `com.apple.Preferences` first and install the simulator `.app`.
+A lease idle for 30 minutes expires and its device is
 wiped. `exec devices` shows only your leased devices.
-Check `agent-device help <command>` when unsure. Take a fresh snapshot after
-navigation; old refs may be invalid.
+Check `agent-device help <command>`. Take a fresh snapshot after
+navigation; old refs go stale. Send known steps together with
+`simbox exec batch --steps <json>`; every `exec` reconnects.
 
 ## Recovery and cleanup
 
@@ -91,10 +92,10 @@ navigation; old refs may be invalid.
   submit, install, or other action.** Inspect `simbox exec session list`, a fresh
   snapshot, and screenshot first. The next command refreshes tunnel credentials.
 - For Android system dialogs, inspect `simbox exec alert get`; only dismiss
-  after reading what is blocking the app. Startup can take minutes.
+  after reading what is blocking the app.
 - Report platform, run ID, booted device/OS, Actions link, tested behavior,
   evidence paths, and limitations.
-  Redact daemon tokens, tunnel credentials, pairing codes, and auth files.
+  Redact tokens, tunnel credentials, pairing codes, and auth files.
 - `simbox exec close --platform <p>` releases the lease and erases the
   device; close only when done with its state. Use
   `simbox stop --platform <p>` when finished with a run you own; `--all` stops

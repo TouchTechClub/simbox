@@ -2,13 +2,14 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { CliError } from "./client.js";
 import { configDir } from "./config.js";
-import { findAgentDevice, sessionName, writeRemoteProfile } from "./connect.js";
+import { daemonBaseUrl, findAgentDevice, sessionName, writeRemoteProfile } from "./connect.js";
 import { holderId } from "./holder.js";
 import type { ConnectInfo } from "./connect.js";
 import { sleep } from "./util.js";
 import { registerDevice } from "./device-registration.js";
 import { writeCachedRun } from "./run-cache.js";
 import { connectForArgs, probeRemote, refreshRun, waitForRemote } from "./runs.js";
+import { needsUploadRelay, startUploadRelay } from "./upload-relay.js";
 
 export const STARTUP_TIMEOUT_MS = 300_000;
 
@@ -163,9 +164,16 @@ async function runRemote(
   delete env.AGENT_DEVICE_DAEMON_BASE_URL;
   let stdout = "";
   let stderr = "";
+  const profile = writeRemoteProfile(info);
+  const remote = remoteArgs(args, info, join(configDir(), "agent-device"), profile);
+  const relay = needsUploadRelay(args)
+    ? await startUploadRelay(daemonBaseUrl(info.tunnelUrl))
+    : undefined;
+  // agent-device remembers the URL of the command that leased the device, which
+  // may be a relay that is gone, so every command names the URL to use.
+  remote.splice(1, 0, "--daemon-base-url", relay?.baseUrl ?? daemonBaseUrl(info.tunnelUrl));
   const code = await new Promise<number>((resolve, reject) => {
-    const profile = writeRemoteProfile(info);
-    const child = spawn(bin, remoteArgs(args, info, join(configDir(), "agent-device"), profile), {
+    const child = spawn(bin, remote, {
       stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",
       env,
     });
@@ -174,6 +182,6 @@ async function runRemote(
     child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     child.on("error", reject);
     child.on("close", (status) => resolve(status ?? 1));
-  });
+  }).finally(() => relay?.close());
   return { code, output: stdout + stderr, stdout, stderr };
 }

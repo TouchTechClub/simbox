@@ -21,6 +21,7 @@ import {
 } from "@simbox/shared";
 import type {
   BootedDevice,
+  DeviceCatalog,
   DevicePlatform,
   DeviceProfile,
   RunConfigResponse,
@@ -306,6 +307,23 @@ async function requestTunnel(): Promise<RunTunnelResponse> {
   throw new Error(`the API did not provision this run's tunnel: ${message(lastErr)}`);
 }
 
+/**
+ * The tunnel and its DNS record, ready before anything uses them. Nothing is
+ * reachable until cloudflared connects and nobody learns the URL until
+ * register, so this can run while the device warms up.
+ */
+async function prepareTunnel() {
+  const named = await requestTunnel();
+  return { named, dns: await waitForTunnelDns(named) };
+}
+
+/**
+ * Never hand out a hostname before its DNS record is served: an early lookup
+ * caches NXDOMAIN on the client's resolver for half an hour.
+ */
+const waitForTunnelDns = (named: RunTunnelResponse) =>
+  waitForAuthoritativeDns(new URL(named.tunnelUrl).hostname);
+
 /** Throws on failure, except a run that is already over, which exits cleanly. */
 async function register(): Promise<void> {
   const body: RunRegisterRequest = {
@@ -375,9 +393,9 @@ async function heartbeat(): Promise<boolean> {
 }
 
 /** Tell the API what this runner offers and what it keeps warm. Never fatal. */
-async function reportInventory(choice: DeviceChoice | null): Promise<void> {
+async function reportInventory(listing: Promise<DeviceCatalog>): Promise<void> {
   try {
-    const catalog = choice?.catalog ?? (await adapter!.catalog());
+    const catalog = await listing;
     if (state.shuttingDown) return;
     await api().inventory({
       ...ids(),
@@ -675,6 +693,11 @@ async function main(): Promise<void> {
       `${state.runId ? `, simbox run ${state.runId}` : ""}${stage.staged ? ", staged" : ""}, api ${state.apiUrl}`,
   );
 
+  // Downloads depend on nothing below, so they start now; step 4 waits for them
+  // and reports a failure (the empty catch only keeps it from going unhandled).
+  const downloads = Promise.all([installSimlock(), installCloudflared()]);
+  downloads.catch(() => {});
+
   // 2. What to prepare. The API's platform wins; a host that cannot run it
   // fails here rather than serving the wrong thing.
   const config = await requestRunConfig();
@@ -696,8 +719,9 @@ async function main(): Promise<void> {
   // resolves its toolchain once, so iOS's Xcode switch has to land first. A
   // requested device the runner cannot provide fails the run rather than
   // silently serving another one.
+  let hostQuiet: Promise<void> | undefined;
   if (state.platform === "ios") {
-    await quietHost();
+    hostQuiet = quietHost(); // usually instant; it only warns on failure
     adapter = createIOSAdapter();
   } else {
     await configureAndroidEnvironment();
@@ -712,10 +736,9 @@ async function main(): Promise<void> {
   }
 
   // 4. Provision: SDK packages, Simlock + agent-device, cloudflared.
-  const [, bins, cloudflaredBin] = await Promise.all([
+  const [[bins, cloudflaredBin]] = await Promise.all([
+    downloads,
     adapter.prepare(choice),
-    installSimlock(),
-    installCloudflared(),
     raiseSocketBuffers(),
   ]);
   state.cloudflaredBin = cloudflaredBin;
@@ -736,8 +759,21 @@ async function main(): Promise<void> {
     maxDevices: state.maxDevices ?? MAX_DEVICES_PER_RUN,
     osVersion: choice.os.version,
   });
+  // Best with no Spotlight indexing while the simulator boots, but turning it off
+  // has stalled for 75s, so the boot waits only this long.
+  await Promise.race([hostQuiet, Bun.sleep(10_000)]);
   await simlock.start();
   info("Simlock daemon started on 127.0.0.1:4701");
+
+  // Android takes 3-7s to list its devices; reportInventory handles a failure.
+  const catalog = choice.catalog ? Promise.resolve(choice.catalog) : adapter.catalog();
+  catalog.catch(() => {});
+
+  // A failure here is not final: step 9 asks again.
+  const earlyTunnel = prepareTunnel().catch((err) => {
+    warn(`tunnel not prepared early: ${message(err).slice(0, 200)}`);
+    return null;
+  });
 
   // 6. Warm the device (and on iOS build XCTest) before anyone can reach it:
   // a client's first call then never waits on a cold boot.
@@ -750,7 +786,7 @@ async function main(): Promise<void> {
   }
   state.devicesReady = true;
   state.booted = bootedFromChoice(choice);
-  void reportInventory(choice);
+  const inventory = reportInventory(catalog);
 
   // 7. The agent token the run's owner gets: mask it before anything else sees it.
   state.daemonToken = await simlock.createAgentToken(
@@ -774,10 +810,13 @@ async function main(): Promise<void> {
   }
 
   // 9. The run's named tunnel to Simlock.
-  state.named = await requestTunnel().catch((err) => {
-    error(message(err).slice(0, 500));
-    return shutdown(message(err).slice(0, 200), 1);
-  });
+  const early = await earlyTunnel;
+  state.named =
+    early?.named ??
+    (await requestTunnel().catch((err) => {
+      error(message(err).slice(0, 500));
+      return shutdown(message(err).slice(0, 200), 1);
+    }));
   state.tunnelUrl = state.named.tunnelUrl;
   const tunnel = spawnTunnel(state.named);
   state.tunnel = tunnel.child;
@@ -787,15 +826,15 @@ async function main(): Promise<void> {
     error(`tunnel never came up: ${String(err).slice(0, 300)}`);
     await shutdown("tunnel never came up", 1);
   }
-  // Never hand out a hostname before its DNS record is served: an early
-  // lookup caches NXDOMAIN on the client's resolver for half an hour.
-  const dns = await waitForAuthoritativeDns(new URL(state.tunnelUrl).hostname);
+  const dns = early?.dns === "served" ? early.dns : await waitForTunnelDns(state.named);
   if (dns === "missing") warn("tunnel DNS not visible on its nameservers yet; registering anyway");
   else if (dns === "unverified")
     info("tunnel DNS not verified (no dig or nameservers); registering anyway");
   info("tunnel up");
 
   // 10. Register, then report readiness right away rather than a minute later.
+  // The inventory names the booted device, which clients read as soon as the run is live.
+  await Promise.race([inventory, Bun.sleep(3000)]);
   await register().catch(async (err) => {
     await shutdown(`registration failed: ${String(err).slice(0, 200)}`, 1);
     throw err; // unreachable, keeps types happy

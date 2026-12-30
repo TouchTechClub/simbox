@@ -41,7 +41,6 @@ export async function publishWorkflow(
   repo: Pick<RepoRow, "full_name" | "default_branch">,
   spec: WorkflowSpec,
 ): Promise<WorkflowState> {
-  const before = await readWorkflowFile(token, repo.full_name, repo.default_branch);
   const result = await commitWorkflow(
     token,
     repo.full_name,
@@ -55,6 +54,7 @@ export async function publishWorkflow(
       workflow_version: WORKFLOW_SCHEMA_VERSION,
       status: "current",
     };
+  const { before } = result;
   return {
     state: before === null ? "pending_pr" : "ok",
     pr_url: result.prUrl,

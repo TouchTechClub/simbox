@@ -47,8 +47,10 @@ function handleUnauthorized(): void {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     credentials: "include",
-    headers: { "content-type": "application/json", ...init?.headers },
     ...init,
+    // On a GET this header would cost a CORS preflight before every poll. Other methods
+    // keep it even without a body: the preflight is what stops other sites sending them.
+    headers: init?.method ? { "content-type": "application/json" } : undefined,
   });
 
   if (res.status === 401) {

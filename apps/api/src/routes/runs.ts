@@ -260,7 +260,7 @@ runRoutes.post("/v1/runs/ensure", requireUser, async (c) => {
     return apiError(c, 400, "invalid_device", (err as Error).message);
   }
 
-  const settings = await getRunnerSettings(ctx.db, user.id);
+  const settings = await getRunnerSettings(ctx.db, user.id, repo);
   const { runner } = resolveRunner(platform, settings.account, settings.repository, override);
   const { device } = resolveDevice(
     platform,
@@ -338,20 +338,26 @@ runRoutes.post("/v1/runs/ensure", requireUser, async (c) => {
     }
 
   const runId = newId();
+  let run: RunRow;
   try {
-    await ctx.db.insert(schema.runs).values({
-      id: runId,
-      user_id: user.id,
-      repo_full_name: repo.full_name,
-      gh_run_id: null,
-      state: "dispatching",
-      platform,
-      runner,
-      device,
-      max_devices: estimateDeviceCap(platform, runner),
-      holder,
-      created_at: now,
-    });
+    run = await ctx.db
+      .insert(schema.runs)
+      .values({
+        id: runId,
+        user_id: user.id,
+        repo_full_name: repo.full_name,
+        gh_run_id: null,
+        state: "dispatching",
+        platform,
+        runner,
+        device,
+        max_devices: estimateDeviceCap(platform, runner),
+        holder,
+        created_at: now,
+        dispatched_at: now,
+      })
+      .returning()
+      .get();
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
     // This caller's other ensure is starting a run on this platform: share it.
@@ -376,7 +382,6 @@ runRoutes.post("/v1/runs/ensure", requireUser, async (c) => {
       ),
     );
   await holdRun(ctx.db, runId, holder, now);
-  const run = (await ctx.db.select().from(schema.runs).where(eq(schema.runs.id, runId)).get())!;
 
   const failDispatch = async (reason: string) => {
     await finishRun(ctx, run, "failed", reason);
@@ -463,7 +468,6 @@ runRoutes.post("/v1/runs/ensure", requireUser, async (c) => {
       ).map((row) => row.id!),
     );
     const ghRunId = await bindGhRunId(token, repo.full_name, now, claimed).catch(() => null);
-    await ctx.db.update(schema.runs).set({ dispatched_at: now }).where(eq(schema.runs.id, runId));
     if (ghRunId && (await bindGithubRun(ctx, run, repo, ghRunId))) {
       const queued = await setRunState(
         ctx.db,
@@ -478,7 +482,6 @@ runRoutes.post("/v1/runs/ensure", requireUser, async (c) => {
     return c.json(pendingResponse(run));
   }
 
-  await ctx.db.update(schema.runs).set({ dispatched_at: now }).where(eq(schema.runs.id, runId));
   return c.json(pendingResponse(run));
 });
 

@@ -634,3 +634,19 @@ test("an ensure that loses the insert race reports the winning run", async () =>
     await t.close();
   }
 });
+
+test("the repository picker lists every repository of every installation, in order", async () => {
+  const t = await setup();
+  try {
+    const big = Array.from({ length: 201 }, (_, i) => `big/${i}`);
+    t.github.state.installations.set(1, big).set(2, []).set(3, ["small/a"]);
+    const { status, body } = await t.user("/v1/installations");
+    expect(status).toBe(200);
+    expect(body.installations.map((r: { full_name: string }) => r.full_name)).toEqual([
+      ...big,
+      "small/a",
+    ]);
+  } finally {
+    await t.close();
+  }
+});

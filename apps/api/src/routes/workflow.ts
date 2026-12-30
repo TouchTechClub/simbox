@@ -10,7 +10,7 @@ import {
   type WorkflowSpec,
   type WorkflowStatus,
 } from "@simbox/shared";
-import { requireUser, type AppContext } from "../middleware";
+import { githubUser, requireUser, type AppContext } from "../middleware";
 import { apiError } from "../util";
 import { getRepoForUser, type RepoRow } from "../db";
 import {
@@ -63,7 +63,7 @@ workflowRoutes.get("/v1/workflow", async (c) => {
 // PUT /v1/workflow {spec} — validate, commit (or open a PR), store. Locked
 // Simbox steps must stay present and in order; validateWorkflowSpec enforces it.
 workflowRoutes.put("/v1/workflow", async (c) => {
-  const user = c.get("user");
+  const user = await githubUser(c);
   const db = createDb(c.env);
   const repo = await getRepoForUser(db, user.id);
   if (!repo) return apiError(c, 404, "no_repo", "Connect a repository first.");

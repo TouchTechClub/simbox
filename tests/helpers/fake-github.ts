@@ -13,6 +13,8 @@ export interface FakeRun {
 
 export function fakeGithub(options: { fullName: string; repoId: number }) {
   const state = {
+    /** Repository names per App installation of the user. */
+    installations: new Map<number, string[]>(),
     /** Workflow file per branch; null deletes it. */
     files: new Map<string, string>(),
     protectedDefault: false,
@@ -152,6 +154,19 @@ export function fakeGithub(options: { fullName: string; repoId: number }) {
       };
       state.pulls.push(pr);
       return Response.json({ ...pr, number: state.pulls.length });
+    }
+    if (path === "/user/installations")
+      return Response.json({
+        installations: [...state.installations.keys()].map((id) => ({ id, account: null })),
+      });
+    const installed = /^\/user\/installations\/(\d+)\/repositories$/.exec(path);
+    if (installed) {
+      const size = Number(url.searchParams.get("per_page"));
+      const start = (Number(url.searchParams.get("page") ?? 1) - 1) * size;
+      const names = state.installations.get(Number(installed[1]))!;
+      return Response.json({
+        repositories: names.slice(start, start + size).map((full_name) => ({ full_name })),
+      });
     }
     throw new Error(`Unexpected GitHub call ${method} ${path}`);
   };

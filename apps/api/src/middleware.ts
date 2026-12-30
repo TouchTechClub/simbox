@@ -1,7 +1,8 @@
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { createDb } from "@simbox/db";
 import type { Env } from "./env";
-import type { AuthUser, RepoRow } from "./db";
+import type { AuthUser, GithubUser, RepoRow } from "./db";
 import { getGithubAccount, getRepoByTokenHash } from "./db";
 import { apiError, sha256Hex } from "./util";
 import { createAuth } from "./auth";
@@ -18,8 +19,8 @@ export type AppContext = { Bindings: Env; Variables: AppVariables };
  * or `Authorization: Bearer <access_token>` issued by the device flow (the
  * bearer plugin rewrites it into the session cookie for getSession).
  *
- * Sets `user` as a normalized AuthUser — better-auth user.id plus the linked
- * GitHub account's id/token (account row, providerId = 'github').
+ * Sets `user`. Routes that act on GitHub as the user call `githubUser` for
+ * the linked account; the rest never load it.
  */
 export const requireUser = createMiddleware<AppContext>(async (c, next) => {
   // Dev-only escape hatch: DEMO_MODE serves a seeded fake user/repo/run so the
@@ -28,10 +29,8 @@ export const requireUser = createMiddleware<AppContext>(async (c, next) => {
     await seedDemo(c.env);
     c.set("user", {
       id: DEMO_USER_ID,
-      githubUserId: 1,
       login: "demo-user",
       avatarUrl: "https://avatars.githubusercontent.com/u/9919?v=4",
-      githubAccessToken: null,
       createdAtMs: Date.now() - 30 * 24 * 3600 * 1000,
     });
     await next();
@@ -44,19 +43,28 @@ export const requireUser = createMiddleware<AppContext>(async (c, next) => {
     return apiError(c, 401, "unauthorized", "Sign in via the web app or `simbox login`.");
   }
 
-  const account = await getGithubAccount(createDb(c.env), session.user.id);
   const u = session.user as typeof session.user & { login?: string };
   const user: AuthUser = {
     id: session.user.id,
-    githubUserId: account ? Number(account.accountId) : null,
     login: u.login ?? u.name,
     avatarUrl: session.user.image ?? null,
-    githubAccessToken: account?.accessToken ?? null,
     createdAtMs: new Date(session.user.createdAt).getTime(),
   };
   c.set("user", user);
   await next();
 });
+
+/** The signed-in user with their GitHub account's id and OAuth token. */
+export async function githubUser(c: Context<AppContext>): Promise<GithubUser> {
+  const user = c.get("user");
+  if (c.env.DEMO_MODE === "true") return { ...user, githubUserId: 1, githubAccessToken: null };
+  const account = await getGithubAccount(createDb(c.env), user.id);
+  return {
+    ...user,
+    githubUserId: account ? Number(account.accountId) : null,
+    githubAccessToken: account?.accessToken ?? null,
+  };
+}
 
 /**
  * Authenticates the in-runner agent: Bearer SIMBOX_TOKEN → sha256 →

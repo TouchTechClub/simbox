@@ -720,7 +720,7 @@ async function main(): Promise<void> {
   // silently serving another one.
   let hostQuiet: Promise<void> | undefined;
   if (state.platform === "ios") {
-    hostQuiet = quietHost(); // usually instant, but has taken 19s; it only warns on failure
+    hostQuiet = quietHost(); // usually instant; it only warns on failure
     adapter = createIOSAdapter();
   } else {
     await configureAndroidEnvironment();
@@ -758,7 +758,9 @@ async function main(): Promise<void> {
     maxDevices: state.maxDevices ?? MAX_DEVICES_PER_RUN,
     osVersion: choice.os.version,
   });
-  await hostQuiet; // no Spotlight indexing while the simulator boots
+  // Best with no Spotlight indexing while the simulator boots, but turning it off
+  // has stalled for 75s, so the boot waits only this long.
+  await Promise.race([hostQuiet, Bun.sleep(10_000)]);
   await simlock.start();
   info("Simlock daemon started on 127.0.0.1:4701");
 

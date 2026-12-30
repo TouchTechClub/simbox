@@ -10,13 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@alchemy.run/cloudflare": "2.0.0-beta.85",
-    "@cloudflare/workers-types": "catalog:",
-    "@effect/platform-bun": "4.1.2",
-    "@effect/platform-node": "4.1.2",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "4.2.1",
     "@types/node": "^22.5.0",
-    "alchemy": "2.0.0-beta.85",
-    "effect": "4.1.2",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.1",
     "typescript": "catalog:"
   }
 }

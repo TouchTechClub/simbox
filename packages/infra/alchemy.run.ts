@@ -13,6 +13,10 @@ import * as Effect from "effect/Effect";
  *
  * Then:  bun run deploy    (in packages/infra, or `bun run deploy` at root)
  */
+// Pinned so an Alchemy upgrade cannot move the runtime to newer Workers
+// behavior by itself. This is the date beta.85 deployed with.
+const COMPATIBILITY_DATE = "2026-08-31";
+
 // IMPORTANT: names are pinned explicitly. Alchemy's generated physical
 // names embed the deploying OS username, so `alchemy deploy` run by a
 // different user (ubuntu locally vs `runner` in CI) forks a whole parallel
@@ -34,6 +38,7 @@ export const api = Cloudflare.Worker("simbox-api", {
   domain: "api.simbox.touchtech.club",
   main: "../../apps/api/src/index.ts",
   compatibility: {
+    date: COMPATIBILITY_DATE,
     flags: ["nodejs_compat"],
   },
   env: {
@@ -90,6 +95,7 @@ export default Alchemy.Stack(
       name: "simbox-web",
       domain: "simbox.touchtech.club",
       rootDir: "../../apps/web",
+      compatibility: { date: COMPATIBILITY_DATE },
       assets: {
         htmlHandling: "auto-trailing-slash",
         notFoundHandling: "single-page-application",

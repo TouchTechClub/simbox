@@ -164,8 +164,13 @@ export function fakeGithub(options: { fullName: string; repoId: number }) {
       const size = Number(url.searchParams.get("per_page"));
       const start = (Number(url.searchParams.get("page") ?? 1) - 1) * size;
       const names = state.installations.get(Number(installed[1]))!;
+      const all = [...state.installations.values()].flat();
       return Response.json({
-        repositories: names.slice(start, start + size).map((full_name) => ({ full_name })),
+        repositories: names.slice(start, start + size).map((full_name) => ({
+          ...repo,
+          id: options.repoId + all.indexOf(full_name),
+          full_name,
+        })),
       });
     }
     throw new Error(`Unexpected GitHub call ${method} ${path}`);

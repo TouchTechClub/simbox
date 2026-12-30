@@ -1,9 +1,12 @@
 import { PROD_API_URL } from "@simbox/shared/constants";
-import type { PublicRun, Repo, RepoStatusResponse, RunSummary, User } from "@simbox/shared/types";
-import type { RunnerSettings, RunnerPreferences, RunnerTarget } from "@simbox/shared/runners";
+import type {
+  ActiveRunsResponse,
+  RepoStatusResponse,
+  RunSummary,
+  User,
+} from "@simbox/shared/types";
+import type { RunnerSettings, RunnerPreferences } from "@simbox/shared/runners";
 import type { PreviewInventory, PreviewAccess } from "@simbox/shared/preview";
-import type { DeviceProfile } from "@simbox/shared/device-profile";
-import type { BootedDevice } from "@simbox/shared/device-catalog";
 
 /**
  * API base URL. Same-origin is NOT assumed in prod: the API lives on
@@ -78,10 +81,6 @@ const post = <T>(path: string, body?: unknown) =>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-// ---- Local contract types ----
-// These endpoints' response shapes aren't exported by @simbox/shared yet;
-// keep the assumptions in one place. Parsing is defensive about field naming.
-
 export interface InstallableRepo {
   repoId: number;
   fullName: string;
@@ -90,121 +89,15 @@ export interface InstallableRepo {
   installationId: number;
 }
 
-export interface ActiveRunsResult {
-  runs: PublicRun[];
+interface InstallationsResponse {
+  installations: Array<{
+    repo_id: number;
+    full_name: string;
+    private: boolean;
+    default_branch: string;
+    installation_id: number;
+  }>;
 }
-
-export interface RunsResponse {
-  runs: RunSummary[];
-}
-
-// ---- Defensive normalization (snake_case ↔ camelCase tolerant) ----
-
-type Rec = Record<string, unknown>;
-const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0));
-const str = (v: unknown): string => String(v ?? "");
-const bool = (v: unknown): boolean => v === true || v === 1;
-
-function asArray(raw: unknown): Rec[] {
-  if (Array.isArray(raw)) return raw as Rec[];
-  if (raw && typeof raw === "object") {
-    const r = raw as Rec;
-    for (const key of ["repos", "repositories", "items", "installations", "runs"]) {
-      if (Array.isArray(r[key])) return r[key] as Rec[];
-    }
-  }
-  return [];
-}
-
-/** Extract repo entries from GET /v1/installations (flat or nested). */
-function extractRepos(raw: unknown): InstallableRepo[] {
-  const out: InstallableRepo[] = [];
-  const seen = new Set<number>();
-  const push = (r: Rec, fallbackInstallationId: unknown) => {
-    const repoId = num(r.repoId ?? r.repo_id ?? r.id);
-    if (!repoId || seen.has(repoId)) return;
-    seen.add(repoId);
-    out.push({
-      repoId,
-      fullName: str(r.fullName ?? r.full_name ?? r.name),
-      private: bool(r.private),
-      defaultBranch: str(r.defaultBranch ?? r.default_branch ?? "main"),
-      installationId: num(r.installationId ?? r.installation_id ?? fallbackInstallationId),
-    });
-  };
-
-  for (const item of asArray(raw)) {
-    // Nested shape: { installation_id, account_login, repos: [...] }
-    if (Array.isArray(item.repos) || Array.isArray(item.repositories)) {
-      const instId = item.installationId ?? item.installation_id;
-      for (const r of asArray(item.repos ?? item.repositories)) push(r, instId);
-    } else {
-      push(item, undefined);
-    }
-  }
-  return out;
-}
-
-function normalizeRepo(raw: unknown): Repo | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Rec;
-  return {
-    repoId: num(r.repoId ?? r.repo_id),
-    fullName: str(r.fullName ?? r.full_name),
-    private: bool(r.private),
-    defaultBranch: str(r.defaultBranch ?? r.default_branch),
-    installationId: num(r.installationId ?? r.installation_id),
-    state: str(r.state) as Repo["state"],
-    prUrl: (r.prUrl ?? r.pr_url ?? null) as string | null,
-    createdAt: num(r.createdAt ?? r.created_at),
-    workflowVersion: num(r.workflowVersion ?? 1),
-  };
-}
-
-function normalizeRun(raw: unknown): PublicRun | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Rec;
-  return {
-    id: str(r.id),
-    ghRunId: (r.ghRunId ?? r.gh_run_id ?? null) as number | null,
-    state: str(r.state) as PublicRun["state"],
-    platform: r.platform === "android" ? "android" : "ios",
-    runner: (r.runner ?? null) as RunnerTarget | null,
-    device: (r.device ?? null) as DeviceProfile | null,
-    bootedDevice: (r.bootedDevice ?? null) as BootedDevice | null,
-    tunnelUrl: (r.tunnelUrl ?? r.tunnel_url ?? null) as string | null,
-    daemonToken: (r.daemonToken ?? r.daemon_token ?? null) as string | null,
-    activeDevices: num(r.activeDevices ?? r.active_devices),
-    maxDevices: (r.maxDevices ?? r.max_devices ?? null) as number | null,
-    androidReady: bool(r.androidReady ?? r.android_ready),
-    devicesReady: bool(
-      r.devicesReady ?? (r.state === "live" && (r.platform !== "android" || r.androidReady)),
-    ),
-    createdAt: num(r.createdAt ?? r.created_at),
-    expiresAt: (r.expiresAt ?? r.expires_at ?? null) as number | null,
-    endReason: (r.endReason ?? r.end_reason ?? null) as string | null,
-  };
-}
-
-function normalizeRunSummary(raw: unknown): RunSummary {
-  const r = (raw ?? {}) as Rec;
-  return {
-    id: str(r.id),
-    ghRunId: (r.ghRunId ?? r.gh_run_id ?? null) as number | null,
-    state: str(r.state) as RunSummary["state"],
-    platform: r.platform === "android" ? "android" : "ios",
-    runner: (r.runner ?? null) as RunnerTarget | null,
-    device: (r.device ?? null) as DeviceProfile | null,
-    bootedDevice: (r.bootedDevice ?? null) as BootedDevice | null,
-    activeDevices: num(r.activeDevices ?? r.active_devices),
-    maxDevices: (r.maxDevices ?? r.max_devices ?? null) as number | null,
-    createdAt: num(r.createdAt ?? r.created_at),
-    endedAt: (r.endedAt ?? r.ended_at ?? null) as number | null,
-    endReason: (r.endReason ?? r.end_reason ?? null) as string | null,
-  };
-}
-
-// ---- API surface used by the app ----
 
 export const api = {
   previewDevices: (runId: string, signal?: AbortSignal) =>
@@ -215,33 +108,20 @@ export const api = {
       body: JSON.stringify({ device, control }),
       signal,
     }),
-  me: async (): Promise<User> => {
-    const raw = await get<unknown>("/v1/me");
-    // API wraps: {user, repo}
-    if (raw && typeof raw === "object" && "user" in (raw as Rec)) {
-      return (raw as Rec).user as User;
-    }
-    return raw as User;
-  },
+  me: async () => (await get<{ user: User }>("/v1/me")).user,
 
   installations: async (): Promise<InstallableRepo[]> =>
-    extractRepos(await get<unknown>("/v1/installations")),
+    (await get<InstallationsResponse>("/v1/installations")).installations.map((r) => ({
+      repoId: r.repo_id,
+      fullName: r.full_name,
+      private: r.private,
+      defaultBranch: r.default_branch,
+      installationId: r.installation_id,
+    })),
 
-  connectRepo: (body: {
-    repo_id: number;
-    full_name: string;
-    private: boolean;
-    default_branch: string;
-    installation_id: number;
-  }) =>
-    post<{ ok: boolean; state?: Repo["state"]; pr_url?: string | null }>("/v1/repo/connect", body),
-
-  repoStatus: async (): Promise<RepoStatusResponse> => {
-    const raw = (await get<unknown>("/v1/repo/status")) as Rec;
-    const repo = normalizeRepo(raw?.repo ?? (raw?.connected ? raw : null));
-    return { connected: repo !== null || bool(raw?.connected), repo };
-  },
-
+  connectRepo: (body: { repo_id: number; full_name: string; installation_id: number }) =>
+    post<RepoStatusResponse>("/v1/repo/connect", body),
+  repoStatus: () => get<RepoStatusResponse>("/v1/repo/status"),
   repairRepo: () => post<{ ok: boolean }>("/v1/repo/repair"),
   disconnectRepo: () => post<{ ok: boolean }>("/v1/repo/disconnect"),
   runnerSettings: () => get<RunnerSettings>("/v1/runners"),
@@ -249,20 +129,7 @@ export const api = {
     post<RunnerSettings>(`/v1/runners/${scope}`, patch),
 
   /** Every starting, live or closing run; a platform may have several. */
-  activeRuns: async (): Promise<ActiveRunsResult> => {
-    const raw = await get<unknown>("/v1/runs/active");
-    return {
-      runs: asArray(raw)
-        .map(normalizeRun)
-        .filter((run): run is PublicRun => run !== null),
-    };
-  },
-
-  runs: async (): Promise<RunsResponse> => {
-    const raw = await get<unknown>("/v1/runs");
-    const list = Array.isArray(raw) ? raw : asArray(raw);
-    return { runs: list.map(normalizeRunSummary) };
-  },
-
+  activeRuns: () => get<ActiveRunsResponse>("/v1/runs/active"),
+  runs: () => get<{ runs: RunSummary[] }>("/v1/runs"),
   stopRun: (runId: string) => post<{ ok: boolean }>(`/v1/runs/${runId}/stop`),
 };

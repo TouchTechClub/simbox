@@ -136,6 +136,8 @@ export function bridgePreviewSockets(
       close(1008, "Invalid input");
     }
   });
+  // Since compatibility date 2026-03-17 binary messages arrive as Blob unless asked otherwise.
+  upstream.binaryType = "arraybuffer";
   upstream.addEventListener("message", (event) => {
     try {
       if (typeof event.data === "string") return;

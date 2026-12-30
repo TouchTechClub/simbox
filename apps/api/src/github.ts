@@ -19,6 +19,10 @@ import {
 
 const GH_API = "https://api.github.com";
 
+/** For a user whose GitHub sign-in is missing, expired or revoked. */
+export const RELOGIN_MESSAGE =
+  "Your GitHub sign-in has expired. Sign out of the Simbox dashboard, sign in again and retry.";
+
 export class GithubApiError extends Error {
   constructor(
     public readonly status: number,

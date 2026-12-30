@@ -57,22 +57,20 @@ export async function tunnelZoneDelegated(env: TunnelEnv): Promise<boolean> {
   const key = `cf_zone_delegated:${zone}`;
   const cached = await env.KV.get(key);
   if (cached) return cached === "1";
-  let delegated = false;
+  let json: { Status?: number; Answer?: Array<{ type: number; data: string }> };
   try {
     const res = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(zone)}&type=NS`, {
       headers: { accept: "application/dns-json" },
       signal: AbortSignal.timeout(5_000),
     });
-    const json = (await res.json()) as {
-      Status?: number;
-      Answer?: Array<{ type: number; data: string }>;
-    };
-    delegated =
-      json.Status === 0 &&
-      (json.Answer ?? []).some((a) => a.type === 2 && /\.ns\.cloudflare\.com\.?$/i.test(a.data));
+    json = await res.json();
   } catch {
-    // Unknown is treated as undelegated: a quick tunnel always works.
+    return false; // Unknown, so not cached: the runner's next attempt looks again.
   }
+  if (json.Status !== 0 && json.Status !== 3) return false; // SERVFAIL and the like
+  const delegated = (json.Answer ?? []).some(
+    (a) => a.type === 2 && /\.ns\.cloudflare\.com\.?$/i.test(a.data),
+  );
   await env.KV.put(key, delegated ? "1" : "0", { expirationTtl: delegated ? 3_600 : 300 });
   return delegated;
 }

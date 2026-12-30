@@ -26,6 +26,8 @@ export function fakeGithub(options: { fullName: string; repoId: number }) {
     pulls: [] as Array<{ head: string; base: string; html_url: string }>,
     /** Per user OAuth token: push access to the repository. */
     pushAccess: new Map<string, boolean>(),
+    /** User OAuth tokens GitHub no longer accepts. */
+    expiredTokens: new Set<string>(),
     nextRunId: 1000,
     calls: [] as string[],
   };
@@ -46,6 +48,8 @@ export function fakeGithub(options: { fullName: string; repoId: number }) {
     const auth = new Headers(init?.headers).get("authorization")?.replace(/^Bearer /, "") ?? "";
     const body = init?.body ? JSON.parse(init.body as string) : undefined;
     state.calls.push(`${method} ${path}`);
+    if (state.expiredTokens.has(auth))
+      return Response.json({ message: "Bad credentials" }, { status: 401 });
 
     if (path === `/repositories/${options.repoId}`) return Response.json(repo);
     if (path === prefix && method === "GET") {

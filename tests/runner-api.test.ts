@@ -492,9 +492,17 @@ test("connect verifies push access and the installation; the workflow is editabl
     t.github.state.pushAccess.set("gho-user-a", false);
     expect((await t.call("PUT", "/v1/workflow", { spec: defaultWorkflowSpec() })).status).toBe(403);
 
+    // An expired GitHub sign-in says so, instead of a server error or "no push access".
+    t.github.state.expiredTokens.add("gho-user-a");
+    const expired = { status: 400, body: { error: "no_github_token" } };
+    expect(await t.call("PUT", "/v1/workflow", { spec: defaultWorkflowSpec() })).toMatchObject(
+      expired,
+    );
+    expect(await t.user("/v1/installations")).toMatchObject(expired);
     await t.user("/v1/repo/disconnect", {});
     expect(t.github.state.cancelled).toHaveLength(1);
     expect((await t.user("/v1/runners")).body.repository).toBeNull();
+    expect(await t.user("/v1/repo/connect", connect)).toMatchObject(expired);
   } finally {
     await t.close();
   }

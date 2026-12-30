@@ -13,7 +13,13 @@ import {
 import { requireUser, type AppContext } from "../middleware";
 import { apiError } from "../util";
 import { getRepoForUser, type RepoRow } from "../db";
-import { GithubApiError, installationToken, readWorkflowFile, userRepoAccess } from "../github";
+import {
+  GithubApiError,
+  installationToken,
+  readWorkflowFile,
+  RELOGIN_MESSAGE,
+  userRepoAccess,
+} from "../github";
 import { publishWorkflow, repoSpec } from "../repo-workflow";
 
 export const workflowRoutes = new Hono<AppContext>();
@@ -73,7 +79,15 @@ workflowRoutes.put("/v1/workflow", async (c) => {
   // the file themselves may change it through Simbox.
   if (!user.githubAccessToken)
     return apiError(c, 403, "no_github_token", "Re-login required: missing GitHub token.");
-  const access = await userRepoAccess(user.githubAccessToken, repo.full_name).catch(() => null);
+  let access;
+  try {
+    access = await userRepoAccess(user.githubAccessToken, repo.full_name);
+  } catch (e) {
+    // 400, not 403: older CLIs replace every 403 with "run simbox login", which cannot fix this.
+    if (e instanceof GithubApiError && e.status === 401)
+      return apiError(c, 400, "no_github_token", RELOGIN_MESSAGE);
+    throw e;
+  }
   if (!access?.canPush)
     return apiError(
       c,

@@ -105,10 +105,6 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
       "Your session is invalid or expired. Run `simbox login`.",
     );
   }
-  if (res.status === 404) {
-    const body = await parseErrorBody(res);
-    throw new ApiRequestError(404, body?.error ?? "not_found", body?.message ?? "Not found.");
-  }
   if (!res.ok) {
     const body = await parseErrorBody(res);
     throw new ApiRequestError(
@@ -155,8 +151,6 @@ async function parseErrorBody(res: Response): Promise<ApiError | null> {
     return null;
   }
 }
-
-// ---- Endpoint helpers ----
 
 // Auth is better-auth. CLI login = RFC 8628 device flow against /api/auth/*.
 // These endpoints return RFC 8628 snake_case fields and JSON (NOT form-encoded).
@@ -265,24 +259,6 @@ export const activeRuns = async (): Promise<PublicRun[]> => {
   return (await api<ActiveRunsResponse>(`/v1/runs/active?holder=${holder}`)).runs;
 };
 
-/**
- * This platform's active run, or null. Without a platform the API answers with
- * the newest active run (legacy); prefer activeRuns() for routing.
- */
-export async function currentRun(platform?: DevicePlatform): Promise<PublicRun | null> {
-  try {
-    const res = await api<{ run: PublicRun | null }>(
-      platform ? `/v1/runs/current?platform=${platform}` : "/v1/runs/current",
-    );
-    return res.run;
-  } catch (err) {
-    if (err instanceof ApiRequestError && (err.status === 404 || err.code === "no_run")) {
-      return null;
-    }
-    throw err;
-  }
-}
-
 export const stopRun = (runId: string) =>
   api<{ run: PublicRun }>(`/v1/runs/${encodeURIComponent(runId)}/stop`, {
     method: "POST",
@@ -295,30 +271,15 @@ export const runHistory = async (): Promise<RunSummary[]> =>
 export function friendlyError(err: unknown): CliError {
   if (err instanceof CliError) return err;
   if (err instanceof ApiRequestError) {
-    if (err.code === "repo_not_connected" || err.code === "no_repo") {
+    if (err.code === "no_repo") {
       return new CliError(`${err.message}\nRun \`simbox init\` to connect a repo.`);
     }
-    if (err.code === "at_capacity") {
-      return new CliError(
-        `${err.message}\nThat run is full — try \`simbox sim --new\` for a fresh one.`,
-      );
-    }
-    if (
-      err.code === "needs_repair" ||
-      err.code === "repo_needs_repair" ||
-      err.code === "repo_not_ready" ||
-      err.code === "dispatch_failed"
-    ) {
+    if (err.code === "repo_not_ready" || err.code === "dispatch_failed") {
       return new CliError(`${err.message}\nRun \`simbox repair\` to fix the repo setup.`);
     }
     if (err.code === "workflow_needs_repair") {
       return new CliError(
         `${err.message}\nRun \`simbox repair\` to upgrade the workflow (merge its PR if the default branch is protected).`,
-      );
-    }
-    if (err.code === "platform_busy") {
-      return new CliError(
-        `${err.message}\nSee \`simbox ps\`; \`simbox stop --platform <ios|android>\` ends a run and \`simbox sim --new --platform <ios|android>\` replaces one.`,
       );
     }
     if (err.code === "invalid_device") {

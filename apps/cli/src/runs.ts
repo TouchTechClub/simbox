@@ -120,11 +120,6 @@ export function pickRun(
   );
 }
 
-/** Runs report devicesReady; older APIs only had androidReady (iOS was ready once live). */
-export function devicesReady(run: PublicRun): boolean {
-  return run.devicesReady ?? (run.platform === "android" ? run.androidReady : true);
-}
-
 export function connectInfo(run: PublicRun): ConnectInfo | null {
   if (run.state !== "live" || !run.tunnelUrl || !run.daemonToken) return null;
   return {
@@ -181,7 +176,7 @@ export async function waitForRun(
     last = run;
     options.onUpdate?.(run);
     const info = connectInfo(run);
-    if (info && devicesReady(run)) return { run, info };
+    if (info && run.devicesReady) return { run, info };
     if (Date.now() >= deadline) break;
     await deps.pause(POLL_MS);
   }

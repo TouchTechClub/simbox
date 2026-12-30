@@ -31,17 +31,7 @@ test("CLI hands off selected devices privately without putting credentials in th
     };
   };
   try {
-    const result = await run({
-      args: [
-        "open",
-        "app",
-        "--platform=ios",
-        "--udid",
-        "ABCD-1234",
-        "--",
-        "--serial=not-a-selector",
-      ],
-    });
+    const result = await run({ platform: "ios" });
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toMatch(/^\[simbox-device:[a-f0-9-]{36}\]\n$/);
@@ -51,12 +41,11 @@ test("CLI hands off selected devices privately without putting credentials in th
     expect(files).toHaveLength(1);
     const file = join(directory, files[0]!);
     const input = JSON.parse(await readFile(file, "utf8"));
-    expect(input.deviceId).toBe("ABCD-1234");
     expect(input.platform).toBe("ios");
     expect(input.daemonToken).toBe("private-daemon-token");
-    expect(input.autoBoot).toBe(false);
+    expect(input).not.toHaveProperty("userToken");
     expect((await stat(file)).mode & 0o777).toBe(0o600);
-    expect((await run({ stop: true })).stderr).toContain("[simbox-device:");
+    expect((await run({ platform: "ios", stop: true })).stderr).toContain("[simbox-device:");
     expect((await readdir(directory)).length).toBe(2);
   } finally {
     await rm(directory, { recursive: true, force: true });

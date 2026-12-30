@@ -38,8 +38,6 @@ export async function selectSkillScope(
   interactive: boolean,
   ask: (question: string) => Promise<string>,
 ): Promise<SkillInstallOptions> {
-  if (opts.project && opts.global)
-    throw new CliError("Choose either --project or --global, not both.");
   if (opts.project || opts.global) return opts;
   if (!interactive || opts.yes)
     throw new CliError(
@@ -60,21 +58,17 @@ export async function selectSkillScope(
 }
 
 export async function cmdSkillsInstall(opts: SkillInstallOptions): Promise<void> {
-  let selected = opts;
-  if (!opts.project && !opts.global) {
-    if (!process.stdin.isTTY || !process.stdout.isTTY || opts.yes) {
-      selected = await selectSkillScope(opts, false, async () => "");
-    } else {
-      const prompt = createInterface({ input: process.stdin, output: process.stdout });
-      try {
-        selected = await selectSkillScope(opts, true, (q) => prompt.question(q));
-      } finally {
-        prompt.close();
-      }
+  const interactive = process.stdin.isTTY && process.stdout.isTTY;
+  const selected = await selectSkillScope(opts, interactive, async (question) => {
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await prompt.question(question);
+    } finally {
+      prompt.close();
     }
-  }
+  });
   const args = skillInstallArgs(selected);
-  if (!opts.dryRun && !opts.yes && (!process.stdin.isTTY || !process.stdout.isTTY)) {
+  if (!opts.dryRun && !opts.yes && !interactive) {
     throw new CliError(
       "Interactive skills installation needs a terminal. Use --project/--global --agent <id> --yes for automation.",
     );

@@ -14,17 +14,6 @@ const cachePath = (platform: DevicePlatform) => {
   );
 };
 
-/** Pre-v2 single-run cache. It cannot say which platform it served, so it is never read. */
-const legacyPath = () => join(configDir(), "current-run.json");
-
-function removeLegacy(): void {
-  try {
-    rmSync(legacyPath(), { force: true });
-  } catch {
-    // Unreadable config dirs only cost an API round-trip.
-  }
-}
-
 /**
  * One platform's live run endpoint, so each `exec` can go straight to the
  * runner instead of asking the API first (about 1.5s per command). A named
@@ -34,7 +23,6 @@ function removeLegacy(): void {
  * iOS endpoint can never serve an Android command or vice versa.
  */
 export function readCachedRun(platform: DevicePlatform, now = Date.now()): ConnectInfo | null {
-  removeLegacy();
   try {
     const info = JSON.parse(readFileSync(cachePath(platform), "utf8")) as Partial<
       ConnectInfo & { platform: string }
@@ -60,7 +48,6 @@ export function readCachedRun(platform: DevicePlatform, now = Date.now()): Conne
 }
 
 export function writeCachedRun(platform: DevicePlatform, info: ConnectInfo): void {
-  removeLegacy();
   const path = cachePath(platform);
   try {
     mkdirSync(configDir(), { recursive: true, mode: 0o700 });
@@ -76,6 +63,5 @@ export function writeCachedRun(platform: DevicePlatform, info: ConnectInfo): voi
 }
 
 export function clearCachedRun(platform: DevicePlatform): void {
-  removeLegacy();
   rmSync(cachePath(platform), { force: true });
 }

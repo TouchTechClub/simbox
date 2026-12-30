@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { clearCachedRun, readCachedRun, writeCachedRun } from "../apps/cli/src/run-cache";
@@ -56,13 +55,4 @@ test("an iOS endpoint never serves Android and the two platforms stop independen
   const ios = join(directory, "simbox", "current-run-ios.json");
   await writeFile(ios, await readFile(join(directory, "simbox", "current-run-android.json")));
   expect(readCachedRun("ios")).toBeNull();
-});
-
-test("the legacy single-run cache is never read and is removed", async () => {
-  await mkdir(join(directory, "simbox"), { recursive: true });
-  const legacy = join(directory, "simbox", "current-run.json");
-  await writeFile(legacy, JSON.stringify(info));
-  expect(readCachedRun("ios")).toBeNull();
-  expect(readCachedRun("android")).toBeNull();
-  expect(existsSync(legacy)).toBe(false);
 });

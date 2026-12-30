@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { homedir, platform } from "node:os";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { PROD_API_URL } from "@simbox/shared";
 
@@ -27,16 +27,10 @@ export function authPath(): string {
   return join(configDir(), "auth.json");
 }
 
-interface AuthFile {
-  token: string;
-  login?: string;
-  createdAt?: number;
-}
-
 export function loadToken(): string | null {
   try {
     const raw = readFileSync(authPath(), "utf8");
-    const parsed = JSON.parse(raw) as AuthFile;
+    const parsed = JSON.parse(raw) as { token?: unknown };
     if (typeof parsed.token === "string" && parsed.token.length > 0) {
       return parsed.token;
     }
@@ -46,10 +40,9 @@ export function loadToken(): string | null {
   }
 }
 
-export function saveToken(token: string, login: string): void {
+export function saveToken(token: string): void {
   mkdirSync(configDir(), { recursive: true });
-  const data: AuthFile = { token, login, createdAt: Date.now() };
-  writeFileSync(authPath(), JSON.stringify(data, null, 2) + "\n", {
+  writeFileSync(authPath(), JSON.stringify({ token }, null, 2) + "\n", {
     encoding: "utf8",
     mode: 0o600,
   });
@@ -57,15 +50,13 @@ export function saveToken(token: string, login: string): void {
   try {
     chmodSync(authPath(), 0o600);
   } catch {
-    if (platform() === "win32") return; // chmod is a no-op concept on Windows
+    // Windows has no file modes.
   }
 }
 
-export function requireToken(): string {
-  const token = loadToken();
-  if (!token) {
+export function requireToken(): void {
+  if (!loadToken()) {
     process.stderr.write("Not logged in. Run `simbox login` first.\n");
     process.exit(1);
   }
-  return token;
 }

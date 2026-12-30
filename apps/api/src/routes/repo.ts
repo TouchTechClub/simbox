@@ -242,22 +242,6 @@ repoRoutes.post("/v1/repo/connect", async (c) => {
   }
 
   const now = nowSeconds();
-  const accountLogin = target.full_name.split("/")[0] ?? null;
-  // Record the installation↔user attribution now (installation webhooks can't
-  // reliably attribute which of our users installed the app).
-  await db
-    .insert(schema.installations)
-    .values({
-      installation_id: body.installation_id,
-      account_login: accountLogin,
-      user_id: user.id,
-      created_at: now,
-    })
-    .onConflictDoUpdate({
-      target: schema.installations.installation_id,
-      set: { account_login: accountLogin, user_id: user.id },
-    });
-
   await db.insert(schema.repos).values({
     user_id: user.id,
     repo_id: ghRepo.id,
@@ -324,10 +308,7 @@ repoRoutes.post("/v1/repo/repair", async (c) => {
     ghRepo = await gh<InstallationRepo>(instToken, `/repositories/${repo.repo_id}`);
   } catch (e) {
     if (isInstallationGone(e) || (e instanceof GithubApiError && e.status === 401)) {
-      await db
-        .update(schema.repos)
-        .set({ state: "uninstalled" })
-        .where(eq(schema.repos.user_id, user.id));
+      await markInstallationGone(db, repo.installation_id);
       return apiError(
         c,
         409,

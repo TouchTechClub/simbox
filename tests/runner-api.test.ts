@@ -208,6 +208,31 @@ test("runner and device settings layer by scope and stay per user", async () => 
   }
 });
 
+test("a registered run is ready before its first heartbeat, then follows the heartbeats", async () => {
+  const t = await setup();
+  try {
+    await t.connectA();
+    const { runId } = (await t.user("/v1/runs/ensure", { platform: "android" })).body;
+    const run = { runId, ghRunId: t.github.state.runs[0]!.id };
+    const ready = async () =>
+      (await t.user("/v1/runs/current?platform=android")).body.run.devicesReady;
+    expect(await ready()).toBe(false);
+    const registered = await t.runner("/v1/runs/register", {
+      ...run,
+      tunnelUrl: "https://android.example.invalid",
+      daemonToken: "daemon-android",
+      versions: { agent: "x", simlock: "x", agentDevice: "x", cloudflared: "x" },
+    });
+    expect(registered.status).toBe(200);
+    expect(await ready()).toBe(true);
+    const beat = { ...run, activeDevices: 0, androidReady: false, devicesReady: false };
+    expect((await t.runner("/v1/runs/heartbeat", beat)).status).toBe(200);
+    expect(await ready()).toBe(false);
+  } finally {
+    await t.close();
+  }
+});
+
 test("iOS and Android runs are independent, correlated by run id, and only the matching platform is replaced", async () => {
   const t = await setup();
   try {

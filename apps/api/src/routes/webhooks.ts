@@ -25,7 +25,6 @@ interface InstallationPayload {
   action: string;
   installation: {
     id: number;
-    account?: { login?: string } | null;
     suspended_at?: string | null;
   };
 }
@@ -79,22 +78,7 @@ webhookRoutes.post("/webhooks/github", async (c) => {
     const installationId = p.installation?.id;
     if (!installationId) return c.json({ ok: true });
 
-    if (p.action === "created") {
-      // Record the installation; user attribution happens at repo/connect
-      // (the webhook can't know which of our users clicked install).
-      await db
-        .insert(schema.installations)
-        .values({
-          installation_id: installationId,
-          account_login: p.installation.account?.login ?? null,
-          user_id: null,
-          created_at: now,
-        })
-        .onConflictDoUpdate({
-          target: schema.installations.installation_id,
-          set: { account_login: p.installation.account?.login ?? null },
-        });
-    } else if (p.action === "deleted" || p.action === "suspend") {
+    if (p.action === "deleted" || p.action === "suspend") {
       await db
         .update(schema.repos)
         .set({ state: "uninstalled" })

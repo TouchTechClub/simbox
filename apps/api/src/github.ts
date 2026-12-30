@@ -104,7 +104,7 @@ export async function gh<T>(token: string, path: string, opts: GhFetchOptions = 
       `GitHub ${opts.method ?? "GET"} ${path}: ${res.status} ${text.slice(0, 300)}`,
     );
   }
-  // 202/204 (cancel, dispatch) may have an empty body.
+  // 201/202/204 (secret, cancel, dispatch) may have an empty body.
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -204,10 +204,6 @@ async function getWorkflowFile(
   }
 }
 
-async function getFileSha(token: string, fullName: string, branch: string): Promise<string | null> {
-  return (await getWorkflowFile(token, fullName, branch))?.sha ?? null;
-}
-
 /** The workflow file's text on a branch, or null when it does not exist. */
 export async function readWorkflowFile(
   token: string,
@@ -295,7 +291,7 @@ export async function deleteWorkflowFile(
   fullName: string,
   defaultBranch: string,
 ): Promise<void> {
-  const sha = await getFileSha(token, fullName, defaultBranch);
+  const sha = (await getWorkflowFile(token, fullName, defaultBranch))?.sha;
   if (!sha) return;
   await gh<unknown>(token, `/repos/${fullName}/contents/${WORKFLOW_PATH}`, {
     method: "DELETE",
@@ -321,27 +317,10 @@ export async function writeSimboxTokenSecret(
     `/repos/${fullName}/actions/secrets/public-key`,
   );
   const encrypted = sealedBox(new TextEncoder().encode(secretValue), base64ToBytes(pub.key));
-  const res = await fetch(`${GH_API}/repos/${fullName}/actions/secrets/${REPO_SECRET_NAME}`, {
+  await gh<unknown>(token, `/repos/${fullName}/actions/secrets/${REPO_SECRET_NAME}`, {
     method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "simbox-api",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      encrypted_value: bytesToBase64(encrypted),
-      key_id: pub.key_id,
-    }),
+    body: { encrypted_value: bytesToBase64(encrypted), key_id: pub.key_id },
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    throw new GithubApiError(
-      res.status,
-      `write secret ${fullName}: ${res.status} ${text.slice(0, 300)}`,
-    );
-  }
 }
 
 export async function deleteSimboxTokenSecret(token: string, fullName: string): Promise<void> {

@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pickDevice } from "../packages/shared/src/device-catalog";
 import { buildIOSCatalog } from "../packages/agent/src/ios";
-import { ensureSimulator } from "../packages/agent/src/xcode";
 import {
   buildAndroidCatalog,
   parseHardwareProfiles,
@@ -95,44 +94,6 @@ test("the iOS catalog lists runtimes newest first and phones before tablets", ()
   expect(pick({ foldable: true })).toBe("iPhone Duo @ 27.1");
   expect(pick({ os: "17.5" })).toContain("available: 27.1, 27.0, 18.4");
   expect(pick({ model: "iPhone Duo", os: "27.0" })).toContain("cannot run OS 27.0");
-});
-
-test("a simulator of the chosen type and runtime is reused, else created in the default set", async () => {
-  const devices = {
-    [runtime("27.1", []).identifier]: [
-      { name: "iPhone 17", udid: "OTHER", deviceTypeIdentifier: phone17.identifier },
-      { name: "iPhone 17e", udid: "SHUTDOWN", deviceTypeIdentifier: phone17e.identifier },
-      {
-        name: "iPhone 17e",
-        udid: "BOOTED",
-        state: "Booted",
-        deviceTypeIdentifier: phone17e.identifier,
-      },
-    ],
-  };
-  const calls: string[][] = [];
-  const fake = (async (cmd: string[]) => {
-    calls.push(cmd);
-    if (cmd[2] === "list") return { code: 0, stdout: JSON.stringify({ devices }), stderr: "" };
-    return { code: 0, stdout: "6C1F2E7A-0000-4000-8000-000000000001\n", stderr: "" };
-  }) as typeof run;
-  const r271 = runtime("27.1", []);
-  expect(await ensureSimulator(phone17e, r271, fake)).toBe("BOOTED");
-  expect(calls.some((cmd) => cmd.includes("create"))).toBe(false);
-  expect(await ensureSimulator(phone16, r271, fake)).toBe("6C1F2E7A-0000-4000-8000-000000000001");
-  expect(calls.at(-1)).toEqual([
-    "xcrun",
-    "simctl",
-    "create",
-    "iPhone 16 Pro",
-    phone16.identifier,
-    r271.identifier,
-  ]);
-  const failing = (async (cmd: string[]) =>
-    cmd[2] === "list"
-      ? { code: 0, stdout: '{"devices":{}}', stderr: "" }
-      : { code: 1, stdout: "", stderr: "Invalid runtime" }) as typeof run;
-  await expect(ensureSimulator(phone16, r271, failing)).rejects.toThrow("could not create");
 });
 
 test("Android system images: google_apis for this ABI, API 28+, both package spellings", () => {

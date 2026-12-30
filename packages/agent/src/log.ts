@@ -7,15 +7,8 @@
 /** Matches GitHub Actions workflow commands — these must never be wrapped. */
 const COMMAND_RE = /^::(group|endgroup|error|warning|notice|add-mask|debug|set-output|echo)::/;
 
-/** Write a raw line to stdout, wrapping ::commands:: in stderr-unfriendly quoting. */
-export function raw(line: string): void {
-  // console.log writes to stdout; workflow commands must be on stdout.
-  console.log(line);
-}
-
-/** Relay a child-process line. Lines containing secrets are dropped entirely. */
-export function relay(prefix: string, line: string, secretLine?: boolean): void {
-  if (secretLine) return;
+/** Relay a child-process line. */
+export function relay(prefix: string, line: string): void {
   if (!COMMAND_RE.test(line)) {
     console.log(`[${prefix}] ${line}`);
   } else {

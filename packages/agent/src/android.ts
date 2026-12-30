@@ -204,7 +204,6 @@ export function createAndroidAdapter(options: { arch?: string } = {}): PlatformA
   };
 
   return {
-    platform: "android",
     catalog,
     /**
      * Only a requested OS needs the (slow, networked) repository listing;

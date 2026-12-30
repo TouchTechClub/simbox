@@ -141,7 +141,6 @@ export function createIOSAdapter(): PlatformAdapter {
     return buildIOSCatalog(devicetypes, runtimes, xcode);
   };
   return {
-    platform: "ios",
     catalog,
     async select(selector) {
       // Without a choice, the newest installed release Xcode.

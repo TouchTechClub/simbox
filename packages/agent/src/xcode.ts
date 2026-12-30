@@ -5,8 +5,6 @@ import { compareVersions } from "@simbox/shared";
 import { run } from "./proc.js";
 import { info, warn } from "./log.js";
 
-type Run = typeof run;
-
 const APPLICATIONS = "/Applications";
 
 export interface Runtime {
@@ -23,14 +21,6 @@ export interface DeviceType {
   name: string;
   productFamily?: string;
   minRuntimeVersion?: number;
-}
-
-interface Simulator {
-  name: string;
-  udid: string;
-  state?: string;
-  deviceTypeIdentifier?: string;
-  isAvailable?: boolean;
 }
 
 /**
@@ -98,12 +88,8 @@ export async function installedXcodeVersions(): Promise<string[]> {
 
 const developerDir = (app: string) => join(APPLICATIONS, app, "Contents", "Developer");
 
-export async function simctlJson<T>(
-  args: string[],
-  developer?: string,
-  exec: Run = run,
-): Promise<T> {
-  const result = await exec(["xcrun", "simctl", "list", ...args, "-j"], {
+export async function simctlJson<T>(args: string[], developer?: string): Promise<T> {
+  const result = await run(["xcrun", "simctl", "list", ...args, "-j"], {
     timeoutMs: 120_000,
     ...(developer ? { env: { DEVELOPER_DIR: developer } } : {}),
   });
@@ -251,40 +237,4 @@ async function newestReleaseXcode(names: string[]): Promise<string | undefined> 
     warn(`could not inspect ${newest} (${String(err).slice(0, 200)}); keeping the image's Xcode`);
   }
   return undefined;
-}
-
-/**
- * A simulator of this type on this runtime: an available one is reused, else
- * one is created in the default device set (agent-device's `fold` refuses
- * custom sets, and the default set is where clients look for devices).
- */
-export async function ensureSimulator(
-  type: { identifier: string; name: string },
-  runtime: { identifier: string; version: string },
-  exec: Run = run,
-): Promise<string> {
-  const { devices } = await simctlJson<{ devices: Record<string, Simulator[]> }>(
-    ["devices", "available"],
-    undefined,
-    exec,
-  );
-  const matching = (devices[runtime.identifier] ?? []).filter(
-    (device) =>
-      device.deviceTypeIdentifier === type.identifier &&
-      device.isAvailable !== false &&
-      !!device.udid,
-  );
-  const existing = matching.find((device) => device.state === "Booted") ?? matching[0];
-  if (existing) return existing.udid;
-  const created = await exec(
-    ["xcrun", "simctl", "create", type.name, type.identifier, runtime.identifier],
-    { timeoutMs: 120_000 },
-  );
-  const udid = created.stdout.trim();
-  if (created.code !== 0 || !/^[0-9A-F-]{36}$/i.test(udid))
-    throw new Error(
-      `could not create ${type.name} on iOS ${runtime.version}: ${created.stderr.trim().slice(-300)}`,
-    );
-  info(`created ${type.name} on iOS ${runtime.version}`);
-  return udid;
 }

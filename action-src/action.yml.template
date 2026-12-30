@@ -89,7 +89,6 @@ runs:
         case "$(uname -s)-$(uname -m)" in
           Darwin-arm64) TARBALL=simbox-agent-darwin-arm64.tar.gz; SHA={{SHA256}} ;;
           Linux-x86_64) TARBALL=simbox-agent-linux-amd64.tar.gz; SHA={{SHA256_LINUX}} ;;
-          *) echo "Unsupported Simbox runner OS/architecture" >&2; exit 1 ;;
         esac
         [[ "$SIMBOX_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid version '$SIMBOX_VERSION'" >&2; exit 1; }
         DIR="$RUNNER_TEMP/simbox"

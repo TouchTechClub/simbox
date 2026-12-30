@@ -22,24 +22,14 @@ interface CloudflaredAsset {
   kind: "tgz" | "bin";
 }
 
+/** The file for this platform, listed twice so a failed download is retried once. */
 function cloudflaredAssets(tag: string): CloudflaredAsset[] {
   const base = `https://github.com/cloudflare/cloudflared/releases/download/${tag}`;
-  if (process.platform === "linux") {
-    return [
-      {
-        url: `${base}/cloudflared-linux-${process.arch === "arm64" ? "arm64" : "amd64"}`,
-        kind: "bin",
-      },
-    ];
-  }
-  // macos-latest is arm64. Older tags only shipped darwin-amd64.tgz — try
-  // arm64 first, amd64 (Rosetta) as fallback; .tgz before raw binaries.
-  return [
-    { url: `${base}/cloudflared-darwin-arm64.tgz`, kind: "tgz" },
-    { url: `${base}/cloudflared-darwin-amd64.tgz`, kind: "tgz" },
-    { url: `${base}/cloudflared-darwin-arm64`, kind: "bin" },
-    { url: `${base}/cloudflared-darwin-amd64`, kind: "bin" },
-  ];
+  const asset: CloudflaredAsset =
+    process.platform === "linux"
+      ? { url: `${base}/cloudflared-linux-amd64`, kind: "bin" }
+      : { url: `${base}/cloudflared-darwin-arm64.tgz`, kind: "tgz" };
+  return [asset, asset];
 }
 
 /**

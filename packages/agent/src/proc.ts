@@ -19,8 +19,6 @@ export interface RunOptions {
   input?: string;
   /** Kill after this many ms. */
   timeoutMs?: number;
-  /** Cancel optional setup work during runner shutdown. */
-  signal?: AbortSignal;
   /** Variables added to the inherited environment for this command only. */
   env?: Record<string, string>;
 }
@@ -43,7 +41,6 @@ export function childEnv(
  * exit; a missing executable reports exit 127 like a shell would.
  */
 export async function run(cmd: string[], opts: RunOptions = {}): Promise<RunResult> {
-  opts.signal?.throwIfAborted();
   let proc: Bun.Subprocess<"pipe", "pipe", "pipe">;
   try {
     proc = Bun.spawn(cmd, {
@@ -61,14 +58,6 @@ export async function run(cmd: string[], opts: RunOptions = {}): Promise<RunResu
     void stdin.end();
   }
   let timedOut = false;
-  const cancel = () => {
-    try {
-      proc.kill("SIGKILL");
-    } catch {
-      /* already dead */
-    }
-  };
-  opts.signal?.addEventListener("abort", cancel, { once: true });
   const killer =
     opts.timeoutMs !== undefined
       ? setTimeout(() => {
@@ -86,10 +75,9 @@ export async function run(cmd: string[], opts: RunOptions = {}): Promise<RunResu
       new Response(proc.stderr).text(),
       proc.exited,
     ]);
-    return { code: timedOut || opts.signal?.aborted ? -1 : code, stdout, stderr };
+    return { code: timedOut ? -1 : code, stdout, stderr };
   } finally {
     if (killer) clearTimeout(killer);
-    opts.signal?.removeEventListener("abort", cancel);
   }
 }
 

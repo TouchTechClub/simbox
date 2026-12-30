@@ -8,11 +8,7 @@ import {
   configureAndroidEnvironment,
   createAndroidAdapter,
 } from "../packages/agent/src/android.js";
-import {
-  bootedFromChoice,
-  DeviceRequestError,
-  type DeviceChoice,
-} from "../packages/agent/src/platform.js";
+import { bootedFromChoice, type DeviceChoice } from "../packages/agent/src/platform.js";
 
 const LISTING = `Installed packages:
   Path                                        | Version | Description | Location
@@ -127,7 +123,9 @@ test("a foldable run warms a foldable hardware profile", async () => {
 }, 15_000);
 
 test("a device or API the runner cannot provide is a request error, never a substitute", async () => {
-  await expect(prepare({ model: "pixel_99" })).rejects.toBeInstanceOf(DeviceRequestError);
+  await expect(prepare({ model: "pixel_99" })).rejects.toThrow(
+    'Device "pixel_99" is not available on this runner',
+  );
   await expect(prepare({ os: "27" })).rejects.toThrow("not available on this runner");
   await expect(prepare({ os: "36" })).rejects.toThrow("available: 37.0, 35, 30");
 }, 30_000);

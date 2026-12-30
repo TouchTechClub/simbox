@@ -2,15 +2,16 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { apiBaseUrl, configDir, loadToken } from "./config.js";
+import { configDir } from "./config.js";
 import type { ConnectInfo } from "./connect.js";
+import type { DevicePlatform } from "@simbox/shared";
 
 const MAX_AGE_MS = 5 * 60_000;
 
 /** Private handoff; S5 associates the opaque receipt with the originating tool's thread. */
 export function registerDevice(
   info: ConnectInfo,
-  options: { platform?: "ios" | "android"; args?: string[]; stop?: boolean } = {},
+  options: { platform: DevicePlatform; stop?: boolean },
 ): void {
   if (
     !process.env.T3CODE_HOME &&
@@ -30,15 +31,6 @@ export function registerDevice(
       const path = join(directory, file);
       if (Date.now() - statSync(path).mtimeMs > MAX_AGE_MS) unlinkSync(path);
     }
-    const args = options.args ?? [];
-    const flag = (name: string) => {
-      const end = args.indexOf("--");
-      const flags = end < 0 ? args : args.slice(0, end);
-      const index = flags.indexOf(name);
-      return index >= 0
-        ? flags[index + 1]
-        : flags.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
-    };
     const id = randomUUID();
     writeFileSync(
       join(directory, `${id}.json`),
@@ -46,14 +38,8 @@ export function registerDevice(
         version: 1,
         createdAt: Date.now(),
         ...info,
-        platform: flag("--platform") ?? options.platform,
-        deviceId: flag("--udid") ?? flag("--serial"),
-        deviceName: flag("--device"),
-        agentSession: flag("--session"),
+        platform: options.platform,
         stop: options.stop === true,
-        autoBoot: !options.args,
-        apiUrl: apiBaseUrl(),
-        userToken: loadToken(),
       }),
       { mode: 0o600, flag: "wx" },
     );

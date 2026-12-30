@@ -35,8 +35,6 @@ import {
   type RunsDeps,
 } from "./runs.js";
 
-// ---- login ----
-
 export async function cmdLogin(): Promise<void> {
   const flow = await startDeviceFlow();
 
@@ -89,11 +87,9 @@ export async function cmdLogin(): Promise<void> {
   }
 
   const user = await me(token);
-  saveToken(token, user.login);
+  saveToken(token);
   spinner.succeed(`Logged in as ${pc.bold(user.login)}`);
 }
-
-// ---- init ----
 
 const INIT_TIMEOUT_MS = 10 * 60 * 1000;
 const INIT_POLL_MS = 3000;
@@ -156,8 +152,6 @@ function printRepoConnected(repo: {
   console.log(`Run ${pc.cyan("simbox sim")} to boot a simulator.`);
 }
 
-// ---- sim ----
-
 /** Queue + runner start + device boot on a warm image. */
 export const SIM_TIMEOUT_MS = 25 * 60 * 1000;
 /** A foldable or a pinned Xcode may first download a simulator runtime (up to ~30 min). */
@@ -188,22 +182,17 @@ export function simRequest(opts: SimOptions) {
   ].filter((flag): flag is string => typeof flag === "string");
   if (flags.length && !opts.platform)
     throw new CliError(`Use --platform ios or android with ${flags.join(", ")}.`);
-  let device;
-  try {
-    device = flags.length
-      ? (validateDeviceProfile(
-          {
-            model: opts.device,
-            os: opts.os,
-            foldable: opts.foldable || undefined,
-            xcode: opts.xcode,
-          },
-          opts.platform!,
-        ) ?? undefined)
-      : undefined;
-  } catch (err) {
-    throw new CliError((err as Error).message);
-  }
+  const device = flags.length
+    ? (validateDeviceProfile(
+        {
+          model: opts.device,
+          os: opts.os,
+          foldable: opts.foldable || undefined,
+          xcode: opts.xcode,
+        },
+        opts.platform!,
+      ) ?? undefined)
+    : undefined;
   const timeoutMs =
     opts.platform === "ios" && (device?.foldable || device?.xcode)
       ? SIM_RUNTIME_TIMEOUT_MS
@@ -276,8 +265,6 @@ export async function cmdSim(opts: SimOptions, deps: Partial<RunsDeps> = {}): Pr
   connectFlow(info, { platform: run.platform, bootedDevice: run.bootedDevice });
 }
 
-// ---- ps ----
-
 function stateColor(state: string): (text: string) => string {
   return state === "live" ? pc.green : state === "failed" ? pc.red : pc.yellow;
 }
@@ -319,8 +306,6 @@ export async function cmdPs(opts: { json?: boolean } = {}): Promise<void> {
     printRun(run);
   });
 }
-
-// ---- stop ----
 
 export async function cmdStop(
   opts: { platform?: DevicePlatform; all?: boolean; run?: string } = {},
@@ -380,8 +365,6 @@ export async function cmdStop(
   }
 }
 
-// ---- repair ----
-
 export function printRepoStatus(status: RepoStatusResponse): void {
   const repo = status.repo;
   if (!status.connected || !repo) {
@@ -425,8 +408,6 @@ export async function cmdRepair(): Promise<void> {
   spinner.succeed("Repair complete");
   printRepoStatus(status);
 }
-
-// ---- logout ----
 
 export async function cmdLogout(): Promise<void> {
   try {

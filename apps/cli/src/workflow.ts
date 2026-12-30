@@ -42,15 +42,6 @@ const withDefaults = (deps: Partial<WorkflowDeps> = {}): WorkflowDeps => ({
   ...deps,
 });
 
-/** Shared editing helpers throw plain Errors; surface them as CLI errors. */
-function edit<T>(fn: () => T): T {
-  try {
-    return fn();
-  } catch (err) {
-    throw new CliError((err as Error).message);
-  }
-}
-
 const STATUS_TEXT: Record<WorkflowStatus, string> = {
   current: "current — the committed file matches these steps",
   outdated: "outdated — run `simbox repair` to upgrade it",
@@ -127,15 +118,14 @@ export async function cmdWorkflowShow(
 }
 
 /** Save and report the status, and the PR to merge when the branch is protected. */
-async function save(spec: WorkflowSpec, d: WorkflowDeps, json = false): Promise<WorkflowResponse> {
+async function save(spec: WorkflowSpec, d: WorkflowDeps, json = false): Promise<void> {
   const res = await d.put(spec);
   if (json) {
     d.log(JSON.stringify(res));
-    return res;
+    return;
   }
   d.log(`${pc.green("✔")} Workflow saved.`);
   for (const line of formatWorkflow(res)) d.log(line);
-  return res;
 }
 
 /** "--before x" / "--after y"; default is before the locked `start` step. */
@@ -201,11 +191,7 @@ export async function cmdWorkflowAdd(
   const position = stepPosition(opts);
   const { spec } = await d.get();
   const step = buildStep(spec, opts);
-  await save(
-    edit(() => insertStep(spec, step, position)),
-    d,
-    opts.json,
-  );
+  await save(insertStep(spec, step, position), d, opts.json);
 }
 
 export async function cmdWorkflowRemove(
@@ -215,11 +201,7 @@ export async function cmdWorkflowRemove(
 ): Promise<void> {
   const d = withDefaults(deps);
   const { spec } = await d.get();
-  await save(
-    edit(() => removeStep(spec, id)),
-    d,
-    opts.json,
-  );
+  await save(removeStep(spec, id), d, opts.json);
 }
 
 export async function cmdWorkflowMove(
@@ -232,11 +214,7 @@ export async function cmdWorkflowMove(
     throw new CliError("Pass --before <id> or --after <id>.");
   const position = stepPosition(opts);
   const { spec } = await d.get();
-  await save(
-    edit(() => moveStep(spec, id, position)),
-    d,
-    opts.json,
-  );
+  await save(moveStep(spec, id, position), d, opts.json);
 }
 
 export function parseSpecText(text: string, source: string): WorkflowSpec {
@@ -249,7 +227,7 @@ export function parseSpecText(text: string, source: string): WorkflowSpec {
   // Accept a whole `workflow show --json` response as well as a bare spec.
   if (value && typeof value === "object" && "spec" in value && !("steps" in value))
     value = (value as { spec: unknown }).spec;
-  return edit(() => validateWorkflowSpec(value));
+  return validateWorkflowSpec(value);
 }
 
 export async function cmdWorkflowApply(

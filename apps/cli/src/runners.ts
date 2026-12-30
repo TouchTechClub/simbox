@@ -26,9 +26,7 @@ export function printRunnerSettings(settings: RunnerSettings, json = false): voi
     console.log(
       `  repository: ${settings.repository?.[platform] ? formatRunner(settings.repository[platform]) : "inherit account"}`,
     );
-    // Older APIs did not report device defaults.
-    const device = settings.devices?.effective?.[platform];
-    if (device) console.log(`  device: ${formatLayeredDevice(device, platform)}`);
+    console.log(`  device: ${formatLayeredDevice(settings.devices.effective[platform], platform)}`);
   }
   console.log(
     "Settings apply to future runs only. Run `simbox repair` once to upgrade older workflows.",

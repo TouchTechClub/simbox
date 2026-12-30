@@ -14,6 +14,9 @@ test("CLI setup commands preserve scopes, JSON output, prompts and installer exi
       ios: { runner: { labels: ["macos-latest"] }, source: "default" },
       android: { runner: { labels: ["ubuntu-latest"] }, source: "default" },
     },
+    devices: {
+      effective: { ios: { device: null, sources: {} }, android: { device: null, sources: {} } },
+    },
   };
   const server = Bun.serve({
     port: 0,

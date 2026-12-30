@@ -138,7 +138,7 @@ export async function cmdExec(args: string[]): Promise<void> {
     code === 0 &&
     !args.some((arg) => ["help", "--help", "-h", "--version", "version"].includes(arg))
   )
-    registerDevice(connected, { args, platform });
+    registerDevice(connected, { platform });
   if (code !== 0 && !replaySafe) {
     process.stderr.write(
       "Simbox did not retry the device command (it may already have executed). Use `simbox exec session list` to inspect it; the next command refreshes the tunnel automatically.\n",

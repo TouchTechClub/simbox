@@ -26,10 +26,9 @@ export function fmtCountdown(expiresAt: number): string {
   return `${sec}s`;
 }
 
-/** "3 hours ago" from epoch ms (epoch seconds are accepted too). */
+/** "3 hours ago" from epoch ms. */
 export function fmtAgo(at: number, now = Date.now()): string {
-  const ms = now - (at < 1e12 ? at * 1000 : at);
-  const s = Math.max(0, Math.floor(ms / 1000));
+  const s = Math.max(0, Math.floor((now - at) / 1000));
   const unit = (n: number, name: string) => `${n} ${name}${n === 1 ? "" : "s"} ago`;
   if (s < 60) return "just now";
   if (s < 3600) return unit(Math.floor(s / 60), "minute");
@@ -46,7 +45,6 @@ const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "
 export class Spinner {
   private frame = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
-  private lastMsg = "";
   private start = Date.now();
 
   constructor(private label: string) {}
@@ -55,7 +53,6 @@ export class Spinner {
     this.start = Date.now();
     if (!isTTY) {
       process.stderr.write(`${this.label}\n`);
-      this.lastMsg = this.label;
       return;
     }
     this.render();
@@ -67,7 +64,6 @@ export class Spinner {
     this.label = label;
     if (!isTTY) {
       process.stderr.write(`${label}\n`);
-      this.lastMsg = label;
       return;
     }
     this.render();

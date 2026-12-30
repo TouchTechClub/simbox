@@ -56,15 +56,9 @@ export interface ConnectHints {
 /**
  * Prefer exec: it supplies the token and the run's URL on every command.
  * Keep a direct manual fallback for clients which do not use the Simbox CLI.
- * Output goes to stderr when `quiet` (JSON mode keeps stdout clean).
  */
-export function connectFlow(
-  info: ConnectInfo,
-  hints: ConnectHints,
-  quiet = false,
-  holder = holderId(),
-): void {
-  const out = quiet ? process.stderr : process.stdout;
+export function connectFlow(info: ConnectInfo, hints: ConnectHints, holder = holderId()): void {
+  const out = process.stdout;
   const bin = findAgentDevice();
   const { platform, bootedDevice } = hints;
   const session = sessionName(info.runId, holder);

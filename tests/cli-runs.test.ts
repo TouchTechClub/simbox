@@ -304,17 +304,6 @@ describe("waiting for a run", () => {
     const queued = fakes({ active: [run("android", { state: "queued", tunnelUrl: null })] });
     await expect(wait(queued.deps, 0)).rejects.toThrow("never came online");
   });
-
-  test("older APIs without devicesReady fall back to androidReady (iOS: live)", async () => {
-    const legacy = fakes({
-      active: [run("android", { devicesReady: undefined as never, androidReady: true })],
-    });
-    expect((await wait(legacy.deps)).run.id).toBe("android-run");
-    const notYet = fakes({
-      active: [run("android", { devicesReady: undefined as never, androidReady: false })],
-    });
-    await expect(wait(notYet.deps, 0)).rejects.toThrow("did not finish booting");
-  });
 });
 
 describe("sim flags", () => {
@@ -378,9 +367,6 @@ describe("API client", () => {
   });
 
   test("new error codes map to actionable hints", () => {
-    expect(friendlyError(new ApiRequestError(409, "platform_busy", "Busy.")).message).toContain(
-      "simbox stop --platform",
-    );
     expect(
       friendlyError(new ApiRequestError(409, "workflow_needs_repair", "Old workflow.")).message,
     ).toContain("simbox repair");

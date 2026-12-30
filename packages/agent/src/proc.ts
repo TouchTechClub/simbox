@@ -1,7 +1,6 @@
 /**
- * Process helpers: short-lived command runner (`run`), line-pumping for
- * long-lived children (`pumpLines`), and a managed-child wrapper that
- * signals the supervision loop on exit.
+ * Process helpers: short-lived command runner (`run`) and line-pumping for
+ * long-lived children (`pumpLines`).
  */
 import { relay } from "./log.js";
 
@@ -114,7 +113,7 @@ export function relayFiltered(prefix: string, line: string): void {
 /**
  * Stream a child's stdout/stderr into the GH log line-by-line.
  * Lines matching the secret filter are dropped entirely.
- * `onLine` is invoked only for non-secret lines.
+ * `onLine` sees every line, secret ones included.
  */
 export function pumpLines(
   stream: ReadableStream<Uint8Array>,

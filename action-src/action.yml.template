@@ -1,8 +1,8 @@
-# simbox composite action — RENDERED from this template by release.sh.
-# Do not edit action.yml directly; edit this file and run ./release.sh to
-# re-render with the sha256 of the release tarball.
+# simbox composite action, rendered from action-src/action.yml.template in
+# TouchTechClub/simbox by its release workflow, which fills in the version and
+# the sha256 of the release tarballs. Edit the template, not action.yml.
 name: simbox
-description: Boot agent-device proxy + cloudflared tunnel on a macOS or Linux runner and register it with the simbox API.
+description: Boot devices and a cloudflared tunnel on a macOS or Linux runner and register them with the simbox API.
 branding:
   icon: box
   color: purple

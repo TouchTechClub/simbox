@@ -305,11 +305,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: main
-      - uses: actions/download-artifact@v4
-        with:
-          name: agent-release
-          path: release
-      - name: Commit versions and action.yml to main
+      - name: Commit versions to main
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
         run: |
@@ -317,7 +313,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           for attempt in 1 2 3 4 5; do
             git fetch origin main && git reset --hard origin/main
-            cp release/runner-action.yml action-src/action.yml
             node -e '
               const fs = require("fs");
               for (const p of ["apps/cli/package.json", "packages/agent/package.json"]) {
@@ -326,7 +321,7 @@ jobs:
                 fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + "\n");
               }
             '
-            git add action-src/action.yml apps/cli/package.json packages/agent/package.json
+            git add apps/cli/package.json packages/agent/package.json
             git diff --cached --quiet && exit 0
             git commit -m "release: v$VERSION"
             git push origin HEAD:main && exit 0

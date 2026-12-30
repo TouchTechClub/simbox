@@ -4,7 +4,7 @@ import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqli
 /**
  * better-auth core tables + deviceAuthorization plugin table.
  *
- * Replaces migrations/0002_better_auth.sql — the drizzle-orm adapter stores
+ * The drizzle-orm adapter stores
  * date columns as integer epoch-ms and physical column names follow drizzle
  * convention (snake_case); better-auth addresses columns by the camelCase
  * property names below.

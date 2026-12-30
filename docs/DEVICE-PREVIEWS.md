@@ -83,7 +83,7 @@ bucket. Downloaded PNGs are local evidence and may contain private app content.
 
 ```bash
 bun test tests/preview.test.ts tests/preview-api.test.ts tests/preview-stream.test.ts
-bun run test:preview-worker  # real workerd/auth/D1/101 upgrades; mocked runner
+bun test tests/preview-worker.test.ts  # the socket bridge on real workerd
 ```
 
 Spike S4 (see [the v3 plan](../.plans/v3-simlock.md)) streamed and controlled

@@ -115,12 +115,12 @@ export async function simctlJson<T>(
 export const isFoldableType = (type: DeviceType) =>
   type.name.startsWith("iPhone") && /\bDuo\b/.test(type.name);
 
-/** The iPhone Duo device type and the newest available iOS runtime that can run it. */
 export const isIOSRuntime = (runtime: Runtime) =>
   runtime.isAvailable !== false &&
   (runtime.platform ?? "iOS") === "iOS" &&
   runtime.identifier.includes(".iOS-");
 
+/** The iPhone Duo device type and the newest available iOS runtime that can run it. */
 export function foldableTarget(
   deviceTypes: DeviceType[],
   runtimes: Runtime[],

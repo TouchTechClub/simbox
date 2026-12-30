@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
  *
  * One-time setup:
  *   cd packages/infra && bunx alchemy profile edit   # CF credentials
- *   cp .env.example .env   # fill secrets
+ *   fill .env               # keys in docs/DEPLOY.md
  *
  * Then:  bun run deploy    (in packages/infra, or `bun run deploy` at root)
  */
@@ -64,7 +64,7 @@ export const api = Cloudflare.Worker("simbox-api", {
 
     // Named runner tunnels (apps/api/src/tunnels.ts). Runner hostnames sit one
     // label under TUNNEL_ZONE, inside free Universal SSL. Without the token
-    // runners keep using quick tunnels, so a deploy never depends on it.
+    // the API still deploys but refuses new runs.
     // Plain values: an unset GitHub variable arrives as "", which a Config
     // default would not replace.
     CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID ?? "",

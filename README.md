@@ -2,7 +2,7 @@
 
 Free on-demand iOS simulators & Android emulators running on your own GitHub Actions minutes. Each run is a [Simlock](https://incubator.callstack.com/simlock/) daemon your machine reaches with `agent-device`.
 
-**Plan:** [.plans/v3-simlock.md](.plans/v3-simlock.md) (Simlock); [v1](.plans/v1-plan.md) for history.
+**Plan:** [.plans/v3-simlock.md](.plans/v3-simlock.md)
 
 ## How it works
 

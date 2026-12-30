@@ -9,7 +9,7 @@ build/
 *.tsbuildinfo
 .DS_Store
 coverage/
+.turbo/
 
 # alchemy state + env (may contain secrets)
 .alchemy/
-.env

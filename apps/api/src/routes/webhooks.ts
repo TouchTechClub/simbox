@@ -117,7 +117,7 @@ webhookRoutes.post("/webhooks/github", async (c) => {
     const p = payload as InstallationReposPayload;
     if (p.action === "removed" && p.repositories_removed?.length) {
       // If the connected repo was removed from the installation, the repo
-      // needs repair (plan §11 — covers renames/transfers too).
+      // needs repair (this also covers renames and transfers).
       const removed = p.repositories_removed
         .map((r) => r.full_name)
         .filter((n): n is string => typeof n === "string");

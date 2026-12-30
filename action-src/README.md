@@ -144,14 +144,6 @@ limit → green checkmark), or with exit 0 when the run is stopped from Simbox.
 
 ## Releasing
 
-From the monorepo:
-
-```bash
-# bump packages/agent/package.json version + src/pins.ts first
-action-src/release.sh 0.2.0
-```
-
-`release.sh` builds the darwin-arm64 binary, creates
-`simbox-agent-darwin-arm64.tar.gz`, re-renders `action.yml` with the real
-sha256, and prints the `gh release` + git commands to publish both the
-release asset and this action repo.
+Set the versions in `packages/agent/src/pins.ts`, then push a `v*.*.*` tag. The
+release workflow builds the agent, publishes its tarballs, renders `action.yml`
+with their sha256 and updates this repo's `v1` tag.

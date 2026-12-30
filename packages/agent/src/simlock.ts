@@ -428,10 +428,11 @@ export async function runnerCacheDecisions(
         if (!raw.includes("runner_xctestrun_cache")) continue;
         try {
           const event = JSON.parse(raw) as { ts?: string; timestamp?: string; data?: unknown };
-          const line = JSON.stringify(event.data ?? event).slice(0, 600);
-          if (seen.has(line)) continue;
+          const ts = String(event.ts ?? event.timestamp ?? "");
+          const line = `${ts} ${JSON.stringify(event.data ?? event).slice(0, 600)}`.trim();
+          if (seen.has(line)) continue; // the same event, written to both roots
           seen.add(line);
-          found.push({ ts: String(event.ts ?? event.timestamp ?? ""), line });
+          found.push({ ts, line });
         } catch {
           // Not JSON: an agent-device text log line.
         }
@@ -626,35 +627,55 @@ export function agentDeviceProfile(home = Bun.env.HOME || homedir()): string {
  */
 const WARM_UP_SNAPSHOT_MS = 15 * 60_000;
 
+/** Time for `prepare` to build the XCTest runner when no build was restored, and start it. */
+const PREPARE_RUNNER_MS = 10 * 60_000;
+
 /**
  * Open, inspect and release one device through the local daemon before the
- * run goes live. On iOS this builds the XCTest runner, so the snapshot passes
+ * run goes live. On iOS this starts the XCTest runner, so the snapshot passes
  * `--timeout` (which sets agent-device's 90s default client budget). Once it
  * passes on iOS, the keep file makes the release return the device booted,
  * runner installed, instead of erasing it; a failed test still wipes it.
+ *
+ * On iOS the device is leased without an app and the runner started with
+ * `prepare` first. Opening an app starts the runner in the background with a
+ * fixed 45s limit, which a hosted Mac fresh from its first boot misses;
+ * agent-device (0.21.35) then deletes the restored build as bad and spends
+ * minutes building it again. If either new step fails, the rest still runs.
  */
 export async function selfTest(agentDevice: string, platform: DevicePlatform): Promise<void> {
   const session = ["--session", "simbox-warmup"];
   const step = async (label: string, args: string[], timeoutMs: number) => {
     const res = await run([agentDevice, ...args, ...session], { timeoutMs });
-    for (const line of `${res.stdout}\n${res.stderr}`.trim().split("\n").slice(-5))
-      if (line.trim()) relayFiltered("agent-device", line);
+    const output = `${res.stdout}\n${res.stderr}`.trim();
+    const lines = args.includes("--json")
+      ? [output.replace(/\s+/g, " ").slice(0, 2000)]
+      : output.split("\n").slice(-5);
+    for (const line of lines) if (line.trim()) relayFiltered("agent-device", line);
     if (res.code !== 0) throw new Error(`warm-up ${label} failed (exit ${res.code})`);
   };
   await step("connect", ["connect", "--remote-config", agentDeviceProfile()], 60_000);
   try {
-    await step(
-      "open",
-      platform === "ios"
-        ? ["open", "com.apple.Preferences", "--platform", "ios"]
-        : ["open", "--platform", "android"],
-      300_000,
-    );
-    // The device booted and opened Settings, so `close` keeps it booted even
-    // if the snapshot fails: that failure is the runner build or the RPC around
-    // it, and an erase costs a full first boot again (7 minutes for a 17e on
-    // iOS 27).
-    if (platform === "ios") await writeFile(keepReclaimFile(), "");
+    const lease = () => step("open", ["open", "--platform", platform], 300_000);
+    if (platform === "android") await lease();
+    else {
+      const budget = ["--timeout", String(PREPARE_RUNNER_MS), "--json"];
+      await lease()
+        .then(() =>
+          step(
+            "prepare",
+            ["prepare", "ios-runner", "--platform", "ios", ...budget],
+            PREPARE_RUNNER_MS + 30_000,
+          ),
+        )
+        .catch((err) => warn(String(err)));
+      await step("open Settings", ["open", "com.apple.Preferences", "--platform", "ios"], 300_000);
+      // The device booted and opened Settings, so `close` keeps it booted even
+      // if the snapshot fails: that failure is the runner build or the RPC around
+      // it, and an erase costs a full first boot again (7 minutes for a 17e on
+      // iOS 27).
+      await writeFile(keepReclaimFile(), "");
+    }
     await step(
       "snapshot",
       ["snapshot", "--timeout", String(WARM_UP_SNAPSHOT_MS)],

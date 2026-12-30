@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,6 +13,7 @@ import {
   defaultDeviceEnv,
   patchSource,
   SIMLOCK_PATCHES,
+  selfTest,
   simlockLoad,
   simlockSettings,
   UNTIMED_FETCH_INIT,
@@ -353,7 +354,60 @@ test("runner cache decisions are read from agent-device diagnostics, oldest firs
     ].join("\n"),
   );
   expect(await runnerCacheDecisions([root, join(root, "missing")])).toEqual([
-    '{"action":"reuse","reason":"reuse_ready"}',
-    '{"action":"rebuild","reason":"artifact_content_mismatch"}',
+    '2026-11-07T03:30:00Z {"action":"reuse","reason":"reuse_ready"}',
+    '2026-11-07T03:30:02Z {"action":"rebuild","reason":"artifact_content_mismatch"}',
   ]);
+});
+
+test("the iOS self-test starts the runner with prepare before it opens an app", async () => {
+  const home = mkdtempSync(join(tmpdir(), "simbox-selftest-"));
+  mkdirSync(join(home, ".simlock"));
+  const log = join(home, "calls");
+  const stub = join(home, "agent-device");
+  // Logs its arguments; fails when they start with a line of $HOME/fail.
+  writeFileSync(
+    stub,
+    `#!/bin/sh
+echo "$*" >> "$HOME/calls"
+while read -r bad; do case "$*" in "$bad"*) exit 1 ;; esac; done < "$HOME/fail"
+exit 0
+`,
+    { mode: 0o755 },
+  );
+  const originalHome = Bun.env.HOME;
+  Bun.env.HOME = home;
+  const run = async (platform: "ios" | "android", ...fail: string[]) => {
+    writeFileSync(log, "");
+    writeFileSync(join(home, "fail"), fail.map((line) => `${line}\n`).join(""));
+    const passed = await selfTest(stub, platform).then(
+      () => true,
+      () => false,
+    );
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    return { passed, steps: calls.map((call) => call.split(" ").slice(0, 2).join(" ")) };
+  };
+  const rest = ["open com.apple.Preferences", "snapshot --timeout", "close --session"];
+  const start = ["connect --remote-config", "open --platform"];
+  try {
+    expect(await run("ios")).toEqual({
+      passed: true,
+      steps: [...start, "prepare ios-runner", ...rest],
+    });
+    expect(existsSync(join(home, ".simlock", "simbox-keep-next-reclaim"))).toBe(true);
+    // Refused or timed out: carry on the way it worked before prepare.
+    expect(await run("ios", "prepare")).toEqual({
+      passed: true,
+      steps: [...start, "prepare ios-runner", ...rest],
+    });
+    expect(await run("ios", "open --platform")).toEqual({
+      passed: true,
+      steps: [...start, ...rest],
+    });
+    expect((await run("ios", "snapshot")).passed).toBe(false);
+    expect(await run("android")).toEqual({ passed: true, steps: [...start, ...rest.slice(1)] });
+  } finally {
+    if (originalHome === undefined) delete Bun.env.HOME;
+    else Bun.env.HOME = originalHome;
+    rmSync(home, { recursive: true, force: true });
+  }
 });

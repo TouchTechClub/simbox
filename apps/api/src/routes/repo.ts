@@ -308,7 +308,10 @@ repoRoutes.post("/v1/repo/repair", async (c) => {
     ghRepo = await gh<InstallationRepo>(instToken, `/repositories/${repo.repo_id}`);
   } catch (e) {
     if (isInstallationGone(e) || (e instanceof GithubApiError && e.status === 401)) {
-      await markInstallationGone(db, repo.installation_id);
+      await db
+        .update(schema.repos)
+        .set({ state: "uninstalled" })
+        .where(eq(schema.repos.user_id, user.id));
       return apiError(
         c,
         409,

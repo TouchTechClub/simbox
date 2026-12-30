@@ -39,7 +39,7 @@ inputs:
       release this action.yml was rendered for; its sha256 is pinned below, so
       another tag only works with a matching action.yml.
     required: false
-    default: "v0.6.10"
+    default: "v0.6.11"
 runs:
   using: composite
   steps:
@@ -80,15 +80,10 @@ runs:
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             sudo -n chmod 666 /dev/kvm || { echo "Grant the runner user read/write access to /dev/kvm" >&2; exit 1; }
           fi
-          # The emulator links libpulse even with audio off; ubuntu-24.04 images lack it.
-          if ! ldconfig -p 2>/dev/null | grep -q 'libpulse\.so\.0'; then
-            { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq libpulse0 >/dev/null; } \
-              || { echo "Install libpulse0 on the runner (the Android emulator needs it)" >&2; exit 1; }
-          fi
         fi
         case "$(uname -s)-$(uname -m)" in
-          Darwin-arm64) TARBALL=simbox-agent-darwin-arm64.tar.gz; SHA=1e5028ba12dfc2105054180cf7d0d8a81ec612e952907b9e355abb89636d7581 ;;
-          Linux-x86_64) TARBALL=simbox-agent-linux-amd64.tar.gz; SHA=e36cee1e10c2f2428009bf6585fc3d797849071155000ed8c78884b06dedc92c ;;
+          Darwin-arm64) TARBALL=simbox-agent-darwin-arm64.tar.gz; SHA=376c31c49930a389b32241bd3a165ea6077f12334918ee7ad0e4784fee26f0c5 ;;
+          Linux-x86_64) TARBALL=simbox-agent-linux-amd64.tar.gz; SHA=b57d5bbc96118f8b5a4c90b0f8162e28df0f85b6e732892c62fbfd4b8a12de1f ;;
           *) echo "Unsupported Simbox runner OS/architecture" >&2; exit 1 ;;
         esac
         [[ "$SIMBOX_VERSION" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Invalid version '$SIMBOX_VERSION'" >&2; exit 1; }

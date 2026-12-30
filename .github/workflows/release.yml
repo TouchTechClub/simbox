@@ -48,6 +48,17 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
+      # Also before each step that replaces something live: "Re-run failed
+      # jobs" on an old release does not run preflight again.
+      - &refuse-rollback
+        name: Refuse to replace a newer release
+        env:
+          RAW: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          latest=$(npm view @touchtechclub/simbox version)
+          if [ "$(printf '%s\n' "$latest" "${RAW#v}" | sort -V | tail -1)" != "${RAW#v}" ]; then
+            echo "$RAW is older than the released v$latest. Tag a new version instead." >&2; exit 1
+          fi
 
   quality:
     needs: preflight
@@ -160,6 +171,7 @@ jobs:
       VITE_API_URL: ${{ vars.VITE_API_URL }}
       DEMO_MODE: "false"
     steps:
+      - *refuse-rollback
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
@@ -252,6 +264,7 @@ jobs:
     needs: [preflight, agent]
     runs-on: ubuntu-latest
     steps:
+      - *refuse-rollback
       - uses: actions/download-artifact@v4
         with:
           name: agent-release

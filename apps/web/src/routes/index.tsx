@@ -74,9 +74,10 @@ function Landing() {
             className="mt-6 w-full"
             onClick={() => {
               // signIn.social redirects to GitHub itself when given callbackURL.
+              // Come back to `/`: its beforeLoad resumes simbox_return_to.
               void authClient.signIn.social({
                 provider: "github",
-                callbackURL: `${window.location.origin}/dashboard`,
+                callbackURL: `${window.location.origin}/`,
               });
             }}
           >
